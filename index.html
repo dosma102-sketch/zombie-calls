@@ -623,7 +623,7 @@ function saveName(){
 function saveLocalRank(){const ks=Object.keys(localRank).sort();while(ks.length>24)delete localRank[ks.shift()];try{localStorage.setItem('gs-rank',JSON.stringify(localRank))}catch(e){}}
 
 // Public website ranking (Supabase). Fill both values on the public copy; leave empty inside Claude.
-const ONLINE={url:'',key:''};
+const ONLINE={url:'https://dlgrsgmmxjlanjuqxggl.supabase.co',key:'sb_publishable_13Vv6-CYN1A831XVq4FhUQ_zOp5UeED'};
 const online=!!(ONLINE.url&&ONLINE.key)&&!(window.claude&&typeof window.claude.use==='function');
 const onlineByMonth={};
 let CDB=null,UID=null,canPost=false,cloudRows=[],cloudState='loading',myCloud=null,wq=Promise.resolve();
