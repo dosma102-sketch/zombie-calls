@@ -97,6 +97,9 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 #towerBtn{position:fixed;right:calc(max(16px,env(safe-area-inset-right,0px)) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 120px);
   width:64px;height:64px;border:3px solid #3a4148;background:var(--panel);color:var(--dim);font-family:var(--pixel);font-size:9px;padding:0;touch-action:manipulation;cursor:pointer}
 #towerBtn.ready{border-color:#5ee6ff;color:#fff}
+#ttypeBtn{position:fixed;right:calc(max(16px,env(safe-area-inset-right,0px)) + 86px);bottom:calc(env(safe-area-inset-bottom,0px) + 120px);width:56px;height:64px;border:3px solid #2bb3d9;background:var(--panel);color:var(--ink);font-family:var(--pixel);font-size:8px;padding:0;touch-action:manipulation;cursor:pointer}
+#ttypeBtn small{display:block;font-size:7px;margin-top:6px}
+#ttypeBtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #towerBtn.up{border-color:#ffd23f;color:#fff}#towerBtn.up.ready{background:#2b2410}
 #towerBtn small{display:block;font-size:8px;margin-top:6px;font-variant-numeric:tabular-nums}
 #towerBtn:focus-visible,#petBtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
@@ -160,6 +163,7 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 </div>
 <div class="hud-c"><div id="score">0</div><div id="combo"></div></div>
 <button id="petBtn" aria-label="Pets: swap your pet"><span>PET<small id="petInfo">-</small></span></button>
+<button id="ttypeBtn" aria-label="Change tower type"><span>TYPE<small id="ttypeName">GUN</small></span></button>
 <button id="towerBtn" aria-label="Build a tower"><span><span id="towerLbl">TOWER</span><small id="towerCost">0/15</small></span></button>
 <button id="bomb" aria-label="Boom: clear nearby zombies"><div class="fill" id="bombFill"></div><span>BOOM<small id="bombPct">0%</small></span></button>
 <div id="banner"><b id="bannerT">WAVE 1</b><small id="bannerS"></small></div>
@@ -182,7 +186,7 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
     <button class="big" id="startBtn">START GAME</button>
     <div class="row"><button class="ghost" id="rankBtn">RANKING</button><button class="ghost" id="petsTitle">PETS</button></div>
     <p class="note" id="bestNote"></p>
-    <p class="note">Keyboard: WASD or arrows, Space for Boom, T for tower, H to switch hero, E for pets, P to pause, M for sound</p>
+    <p class="note">Keyboard: WASD or arrows, Space for Boom, T for tower, H to switch hero, G for tower type, E for pets, P to pause, M for sound</p>
   </div>
 </div>
 
@@ -314,10 +318,26 @@ const TOMB2=bake(['..gggggg..','.gggggggG.','.gggggggG.','.gllllggG.','.ggggggmG
 const TOWER=bake(['s.ss.sss.ss.s','sssssssssssss','sSSSSSSSSSSSs','.sssssssssss.','..sssssssss..','..sssgggsss..','..ssgGGGgss..','..ssgGGGgss..','..sssgggsss..','..sssssssss..','..sSsssssSs..','..sssssssss..','..ssssSssss..','..sssssssss..','.sSsssssssSs.','.sssssssssss.','.ssssDDDssss.','.sssDDDDDsss.','.sssDDDDDsss.','SSSSSSSSSSSSS'],
   {s:'#8a93a3',S:'#5d6470',g:'#2bb3d9',G:'#c9f6ff',D:'#3a2a1e'});
 SPR.tower=[TOWER,TOWER];
+// tower types: the TYPE button picks what TOWER builds, or changes the tower you stand next to (free, keeps its level)
+const TTYPES=[
+  {k:'gun',n:'GUN',dmg:1.5,rate:.45,range:130,aoe:0,frost:0,g:'#2bb3d9',G:'#c9f6ff',shot:'#9ff0ff',d:'Steady shots'},
+  {k:'rapid',n:'RAPID',dmg:.7,rate:.18,range:115,aoe:0,frost:0,g:'#ff9a2f',G:'#fff3a0',shot:'#ffd27a',d:'Very fast, small shots'},
+  {k:'splash',n:'SPLASH',dmg:1.4,rate:.95,range:120,aoe:16,frost:0,g:'#e8402f',G:'#ffb0a0',shot:'#ff7a4f',d:'Blasts hit a group'},
+  {k:'frost',n:'FROST',dmg:.8,rate:.55,range:125,aoe:0,frost:1,g:'#7fd4ff',G:'#ffffff',shot:'#dff4ff',d:'Slows zombies it hits'}];
+let tType=0;
+// each tower level has its own shape and colours: stone, brick with a flag, golden dome, steel spire, dark crystal
+const TBODY=['.sssssssssss.','..sssssssss..','..sssgggsss..','..ssgGGGgss..','..ssgGGGgss..','..sssgggsss..','..sssssssss..','..sSsssssSs..','..sssssssss..','..ssssSssss..','..sssssssss..','.sSsssssssSs.','.sssssssssss.','.ssssDDDssss.','.sssDDDDDsss.','.sssDDDDDsss.','SSSSSSSSSSSSS'];
+const TLV=[null,
+  {top:['s.ss.sss.ss.s','sssssssssssss','sSSSSSSSSSSSs'],pal:{s:'#8a93a3',S:'#5d6470',g:'#2bb3d9',G:'#c9f6ff'},shot:'#9ff0ff'},
+  {top:['......pff....','......pfff...','......pff....','......p......','s.s.s.s.s.s.s','sssssssssssss','sSSSSSSSSSSSs'],pal:{s:'#a0583c',S:'#6b3424',g:'#5fd35f',G:'#d8ffb0',f:'#e84a5f',p:'#3a2a1e'},shot:'#a8ff8a'},
+  {top:['......y......','....yyyyy....','...yyyGyyy...','..yyyyyyyyy..','sssssssssssss','sSSSSSSSSSSSs'],pal:{s:'#c8a050',S:'#8a6420',g:'#ff9a2f',G:'#fff3a0',y:'#ffd23f'},shot:'#ffe28a'},
+  {top:['......G......','......g......','.....sgs.....','....sSSSs....','...sssssss...','s.sssssssss.s','sssssssssssss','sSSSSSSSSSSSs'],pal:{s:'#5a7fb0',S:'#34507a',g:'#b48cff',G:'#f0e0ff'},shot:'#d8b8ff'},
+  {top:['.G....G....G.','.g...gGg...g.','.g..gGGGg..g.','.gg.gGGGg.gg.','..gggGGGggg..','sssssssssssss','sSSSSSSSSSSSs'],pal:{s:'#2a2238',S:'#16111f',g:'#ff5ee6',G:'#ffffff'},shot:'#ff9af0'}];
+for(let l=1;l<=5;l++)TTYPES.forEach((y,ti)=>{const t=bake(TLV[l].top.concat(TBODY),{D:'#3a2a1e',...TLV[l].pal,g:y.g,G:y.G});SPR['tower'+l+'_'+ti]=[t,t]});
 const TOWER_COST=15,TOWER_MAX=3,TOWER_HP=20,TOWER_LV=5,TOWER_NEAR=26;
 // tower level stats: each level adds damage, range, fire rate and 12 HP (upgrading also repairs it fully)
 const upCost=T=>10+10*T.lv;
-const tStat=T=>({dmg:1.5*(1+.35*(T.lv-1)),range:130+15*(T.lv-1),rate:.45*(1-.08*(T.lv-1))});
+const tStat=T=>{const y=TTYPES[T.type||0];return {dmg:y.dmg*(1+.35*(T.lv-1)),range:y.range+15*(T.lv-1),rate:y.rate*(1-.08*(T.lv-1)),aoe:y.aoe?y.aoe+2*(T.lv-1):0,frost:y.frost,shot:y.shot}};
 function nearTower(){if(!P)return null;let b=null,bd=TOWER_NEAR;for(const T of towers){const d=Math.hypot(T.x-P.x,T.y-P.y);if(d<bd){bd=d;b=T}}return b}
 const BONES=bake(['w...w','.www.','w...w'],{w:'#cfc6b0'},null);
 const SHROOM=bake(['.rr.','rwrr','.ss.'],{r:'#c14a4a',w:'#f3ead2',s:'#d8cfb8'},null);
@@ -426,14 +446,25 @@ const PETS=[
   {n:'Voltmoth',t:'bug',c:['#ff5ee6','#a03a9a','#fff3a0'],hp:10,a:'zap',dmg:1.3,rate:1.3,chain:5,k:'',d:'Big chain zap hits 5 zombies'},
   {n:'Lumibun',t:'quad',c:['#f3ead2','#c8b890','#ffd23f'],hp:14,a:'spit',dmg:.8,rate:.9,k:'boom',d:'Slowly fills your BOOM'}
 ];
-PETS.forEach((pt,i)=>{const pal={b:pt.c[0],B:pt.c[1],a:pt.c[2],w:'#ffffff',e:'#1b1424'};SPR['pet'+i]=PET_BODY[pt.t].map(r=>bake(r,pal))});
-const PIMG=PETS.map((pt,i)=>url(SPR['pet'+i][0]));
+// evolution: form 2 grows a crown and accent markings, form 3 gets gold spikes, glowing eyes and is drawn 1.5x bigger
+const FORM=[null,{dmg:1,range:1,hp:1,rate:1,chain:0,sz:1},{dmg:1.6,range:1.3,hp:1.4,rate:.85,chain:1,sz:1},{dmg:2.4,range:1.6,hp:2,rate:.7,chain:2,sz:1.5}];
+const EVO_XP=[0,0,80,300]; // XP needed for form 2 and form 3
+const crest=(w,ch,step)=>{const m=w>>1;let r='.'.repeat(w).split('');for(let k=-4;k<=4;k+=step){const i=m+k;if(i>=0&&i<w)r[i]=ch}return r.join('')};
+PETS.forEach((pt,i)=>{const pal={b:pt.c[0],B:pt.c[1],a:pt.c[2],w:'#ffffff',e:'#1b1424'};const body=PET_BODY[pt.t];
+  SPR['pet'+i]=SPR['pet'+i+'_1']=body.map(r=>bake(r,pal));
+  SPR['pet'+i+'_2']=body.map(r=>bake([crest(r[0].length,'a',2)].concat(r),{...pal,B:pt.c[2]}));
+  SPR['pet'+i+'_3']=body.map(r=>bake([crest(r[0].length,'y',4),crest(r[0].length,'a',1).replace(/^a|a$/g,'.')].concat(r),{...pal,B:pt.c[2],y:'#ffd23f',e:'#ff3b5c'}))});
+const PIMGF=PETS.map((pt,i)=>[null,1,2,3].map(f=>f&&url(SPR['pet'+i+'_'+f][0])));
+const PIMG=PETS.map((pt,i)=>PIMGF[i][1]);
 const PET_CD=45; // knockout rest time, seconds of play
 let petSave={owned:[0],sel:0,boss1:0};
 try{const v=JSON.parse(localStorage.getItem('gs-pets')||'null');if(v&&Array.isArray(v.owned))Object.assign(petSave,v)}catch(e){}
 petSave.owned=[...new Set(petSave.owned.map(n=>n|0).filter(n=>n>=0&&n<PETS.length))];if(!petSave.owned.length)petSave.owned=[0];
 if(!petSave.owned.includes(petSave.sel))petSave.sel=petSave.owned[0];
+if(!petSave.xp||typeof petSave.xp!=='object')petSave.xp={};
 const savePets=()=>{try{localStorage.setItem('gs-pets',JSON.stringify(petSave))}catch(e){}};
+const petForm=id=>{const x=+petSave.xp[id]||0;return x>=EVO_XP[3]?3:x>=EVO_XP[2]?2:1};
+const petName=id=>PETS[id].n+['',''," II"," III"][petForm(id)];
 
 let prog={waves:0,sel:0};
 try{Object.assign(prog,JSON.parse(localStorage.getItem('gs-prog')||'{}'))}catch(e){}
@@ -674,7 +705,7 @@ function switchHero(i){
   P=n;prog.sel=i;saveProg();
   burst(P.x,P.y-CY,18,['#c9a2ff','#ffffff','#f5b83d'],55,.6);popup(P.x,P.y-26,HEROES[i].name.toUpperCase()+'!','#f5b83d');SFX.pick();updateHUD(true);
 }
-function newGame(){runId=Date.now();
+function newGame(){runId=Date.now();tType=0;
   newBg(0);ups={...UP0};
   P=makePlayer(prog.sel);
   zombies=[];bullets=[];parts=[];decals=[];pickups=[];popups=[];rings=[];runUnlocks=[];towers=[];scrap=0;towerTip=0;
@@ -733,7 +764,7 @@ function setState(s){
   state=s;
   $('titleScreen').hidden=s!=='title';$('pauseScreen').hidden=s!=='paused';$('overScreen').hidden=s!=='over';$('heroScreen').hidden=s!=='heroes';$('nameScreen').hidden=s!=='name';$('rankScreen').hidden=s!=='rank';$('cardScreen').hidden=s!=='cards';$('petScreen').hidden=s!=='pets';
   const inGame=s==='play'||s==='paused'||s==='cards'||(s==='pets'&&petFrom==='game');
-  $('hud').style.visibility=$('bomb').style.visibility=$('towerBtn').style.visibility=$('petBtn').style.visibility=document.querySelector('.hud-c').style.visibility=inGame?'visible':'hidden';
+  $('hud').style.visibility=$('bomb').style.visibility=$('towerBtn').style.visibility=$('ttypeBtn').style.visibility=$('petBtn').style.visibility=document.querySelector('.hud-c').style.visibility=inGame?'visible':'hidden';
   if(!inGame||s==='cards'||s==='pets'){clearBanner();$('tip').classList.remove('show');$('callout').className=''}
   if(s!=='paused')quitArm(false);
   needDraw=true;if(inGame)measureHud();
@@ -938,9 +969,10 @@ document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('touchmove',e=>{if(e.target===cvs)e.preventDefault()},{passive:false});
 addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();keys[k]=1;
   const onBtn=e.target&&e.target.tagName==='BUTTON';
-  if(k===' '){if(e.target===$('bomb')||e.target===$('towerBtn'))return; // the focused button handles its own Space (B7)
+  if(k===' '){if(e.target===$('bomb')||e.target===$('towerBtn')||e.target===$('ttypeBtn'))return; // the focused button handles its own Space (B7)
     e.preventDefault();if(state==='play')useBomb()}
   if(k==='t'&&state==='play')buildTower();
+  if(k==='g'&&state==='play'&&!e.repeat)switchTowerType();
   if(k==='m'&&!e.repeat)setMute(!muted);
   if(k==='h'&&state==='play'){setState('paused');openHeroes('pause')}
   if(state==='cards'&&/^[1-3]$/.test(k)){pickCard(+k-1);return}
@@ -979,6 +1011,8 @@ $('towerBtn').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropag
 $('bomb').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();unlockAudio();if(state==='play')useBomb()});
 // keyboard activation (Enter/Space on the focused button) arrives as a click with detail 0 (B7)
 $('towerBtn').addEventListener('click',e=>{if(e.detail===0&&state==='play')buildTower()});
+$('ttypeBtn').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();unlockAudio();if(state==='play')switchTowerType()});
+$('ttypeBtn').addEventListener('click',e=>{if(e.detail===0&&state==='play')switchTowerType()});
 $('bomb').addEventListener('click',e=>{if(e.detail===0&&state==='play')useBomb()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden){saveRunNow();if(state==='play')setState('paused')}});
 window.addEventListener('pagehide',saveRunNow);
@@ -1001,17 +1035,23 @@ function upgradeTower(T){
   burst(T.x,T.y-14,22,['#ffd23f','#fff3a0','#c9f6ff'],60,.6,2);rings.push({x:T.x,y:T.y-12,r:2,max:tStat(T).range*.25,life:.35,c:'255,210,63'});
   SFX.unlock();popup(T.x,T.y-34,'TOWER LV '+T.lv+(T.lv>=TOWER_LV?' MAX':''),'#ffd23f');updateHUD();
 }
+function switchTowerType(){
+  const nt=nearTower();
+  if(nt){nt.type=((nt.type||0)+1)%TTYPES.length;nt.fire=Math.max(nt.fire,.3);burst(nt.x,nt.y-14,14,[TTYPES[nt.type].g,TTYPES[nt.type].G],45,.5);SFX.pick();popup(nt.x,nt.y-34,TTYPES[nt.type].n+' TOWER','#ffd23f');tType=nt.type}
+  else{tType=(tType+1)%TTYPES.length;popup(P.x,P.y-26,'BUILD: '+TTYPES[tType].n,TTYPES[tType].g);SFX.pick();showTip(TTYPES[tType].n+' tower: '+TTYPES[tType].d,2200)}
+  updateHUD();
+}
 function buildTower(){
   const nt=nearTower();if(nt){upgradeTower(nt);return}
   if(scrap<TOWER_COST){popup(P.x,P.y-26,'NEED '+TOWER_COST+' SCRAP','#9aa59a');return}
   if(towers.length>=TOWER_MAX){popup(P.x,P.y-26,'MAX '+TOWER_MAX+' TOWERS','#9aa59a');showTip('Stand next to a tower and tap UPGRADE to make it stronger');return}
   const x=clamp(P.x,10,W-10),y=clamp(P.y+2,Math.round(84/S)+26,H-3);
   if(towers.some(T=>Math.hypot(T.x-x,T.y-y)<18)){popup(P.x,P.y-26,'TOO CLOSE','#9aa59a');return}
-  const thp=TOWER_HP+10*ups.tower;scrap-=TOWER_COST;towers.push({x,y,hp:thp,max:thp,fire:.4,flash:0,isTower:1,lv:1});tipOnce('towerup','Stand next to your tower and tap UPGRADE to level it up');
-  burst(x,y-8,16,['#8a93a3','#c9f6ff','#5d6470'],50,.5,2);SFX.pick();popup(x,y-30,'TOWER BUILT','#5ee6ff');updateHUD();
+  const thp=TOWER_HP+10*ups.tower;scrap-=TOWER_COST;towers.push({x,y,hp:thp,max:thp,fire:.4,flash:0,isTower:1,lv:1,type:tType});tipOnce('towerup','Stand next to your tower and tap UPGRADE to level it up');
+  burst(x,y-8,16,['#8a93a3','#c9f6ff','#5d6470'],50,.5,2);SFX.pick();popup(x,y-30,TTYPES[tType].n+' TOWER BUILT','#5ee6ff');updateHUD();
 }
 /* ---------- pets ---------- */
-const petMax=id=>PETS[id].hp+Math.floor(wave/5)*2;
+const petMax=id=>Math.round(PETS[id].hp*FORM[petForm(id)].hp)+Math.floor(wave/5)*2;
 const petPow=()=>1+wave*.04;
 function summonPet(id,quiet){
   if(!petSave.owned.includes(id)||(petCd[id]||0)>0)return false;
@@ -1019,9 +1059,17 @@ function summonPet(id,quiet){
   const m=petMax(id),hp=Math.min(m,petHp[id]==null?m:petHp[id]);
   pet={id,x:P?P.x-12:W/2,y:P?P.y+4:H/2,hp,max:m,face:1,anim:0,atk:.5,flash:0,isPet:1,healT:0,moving:false};
   if(petSave.sel!==id){petSave.sel=id;savePets()}
-  if(!quiet&&P){burst(pet.x,pet.y-5,14,[PETS[id].c[0],'#ffffff'],45,.5);popup(pet.x,pet.y-16,PETS[id].n.toUpperCase()+'!',PETS[id].c[0]);SFX.pick()}
+  if(!quiet&&P){burst(pet.x,pet.y-5,14,[PETS[id].c[0],'#ffffff'],45,.5);popup(pet.x,pet.y-16,petName(id).toUpperCase()+'!',PETS[id].c[0]);SFX.pick()}
   return true;
 }
+function petXP(n){const id=pet.id,f0=petForm(id);petSave.xp[id]=(+petSave.xp[id]||0)+n;
+  if(f0<3&&petForm(id)>f0)evolvePet();else if(Math.random()<.1)savePets()}
+function evolvePet(){savePets();const id=pet.id,pt=PETS[id],f=petForm(id);
+  pet.max=petMax(id);pet.hp=pet.max;
+  burst(pet.x,pet.y-8,36,[pt.c[0],pt.c[2],'#ffd23f','#ffffff'],80,.9,2);rings.push({x:pet.x,y:pet.y-6,r:2,max:40,life:.5,c:'255,210,63'});
+  SFX.unlock();whiteFlash=Math.max(whiteFlash,.3);freeze=Math.max(freeze,.08);
+  clearBanner();banner('EVOLVED!',pt.n+' became '+petName(id)+(f===3?' (final form)':''),2600);callout(petName(id).toUpperCase()+'!',true);
+  tipOnce('evo','Evolved pets hit harder, reach farther and have more HP. Pets earn XP from kills')}
 function koPet(){
   const id=pet.id,pt=PETS[id];petHp[id]=0;petCd[id]=PET_CD;lastKO=id;
   burst(pet.x,pet.y-5,18,[pt.c[0],pt.c[1],'#ffffff'],55,.6);SFX.pop();popup(pet.x,pet.y-16,pt.n.toUpperCase()+' IS OUT!','#ff4d6d');
@@ -1032,11 +1080,11 @@ function petTick(dt){
     if(petCd[k]===0){petHp[k]=petMax(+k);if(!pet&&+k===lastKO){summonPet(+k);popup(P.x,P.y-28,PETS[k].n.toUpperCase()+' IS BACK!','#86c46d')}}}
   for(const zp of zaps)zp.life-=dt;zaps=zaps.filter(zp=>zp.life>0);
   if(!pet)return;
-  const pt=PETS[pet.id],pw=petPow();pet.atk-=dt;pet.flash-=dt;
+  const pt=PETS[pet.id],F=FORM[petForm(pet.id)],pw=petPow()*F.dmg;pet.atk-=dt;pet.flash-=dt;
   // target: nearest zombie to the pet (melee pets stay on a leash near the hero)
-  const reach=pt.a==='melee'?70:110;let tg=null,bd=reach*reach;
+  const reach=(pt.a==='melee'?70:110)*F.range;let tg=null,bd=reach*reach;
   for(const z of zombies){if(z.dead)continue;const dx=z.x-pet.x,dy=z.y-pet.y,q=dx*dx+dy*dy;
-    if(q<bd&&z.x>-4&&z.x<W+4&&z.y>0&&z.y<H+12&&(pt.a!=='melee'||Math.hypot(z.x-P.x,z.y-P.y)<90)){bd=q;tg=z}}
+    if(q<bd&&z.x>-4&&z.x<W+4&&z.y>0&&z.y<H+12&&(pt.a!=='melee'||Math.hypot(z.x-P.x,z.y-P.y)<90*F.range)){bd=q;tg=z}}
   let gx=P.x-P.face*14,gy=P.y+5;
   if(tg&&pt.a==='melee'){gx=tg.x-Math.sign(tg.x-pet.x||1)*(tg.r+4);gy=tg.y}
   const dx=gx-pet.x,dy=gy-pet.y,d=Math.hypot(dx,dy);pet.moving=d>2;
@@ -1044,17 +1092,17 @@ function petTick(dt){
   pet.x=clamp(pet.x,6,W-6);pet.y=clamp(pet.y,Math.round(84/S)+12,H-3);
   pet.face=tg?(tg.x>=pet.x?1:-1):(dx>.5?1:dx<-.5?-1:pet.face);
   if(tg&&pet.atk<=0){
-    if(pt.a==='melee'){if(Math.hypot(tg.x-pet.x,tg.y-pet.y)<tg.r+9){pet.atk=pt.rate;hurtZ(tg,pt.dmg*pw,pet.face*30/tg.sz,0);burst(tg.x,tg.y-6,3,[pt.c[2],'#ffffff'],30,.25);SFX.hit()}}
-    else if(pt.a==='spit'){pet.atk=pt.rate;const ox=pet.x,oy=pet.y-6,a=Math.atan2((tg.y-CY*tg.sz)-oy,tg.x-ox);
-      bullets.push({x:ox,y:oy,px:ox,py:oy,vx:Math.cos(a)*240,vy:Math.sin(a)*240,life:.6,max:.6,dmg:pt.dmg*pw,pierce:0,aoe:pt.aoe||0,c:pt.c[2],fl:0,hit:null,own:false});SFX.shoot()}
-    else{pet.atk=pt.rate;let from={x:pet.x,y:pet.y-6},cur=tg;const hit=[];
-      for(let i=0;i<pt.chain&&cur;i++){hit.push(cur);const cy=cur.y-CY*cur.sz;zaps.push({x1:from.x,y1:from.y,x2:cur.x,y2:cy,life:.12});from={x:cur.x,y:cy};
+    if(pt.a==='melee'){if(Math.hypot(tg.x-pet.x,tg.y-pet.y)<tg.r+9){pet.atk=pt.rate*F.rate;tg.byPet=1;hurtZ(tg,pt.dmg*pw,pet.face*30/tg.sz,0);burst(tg.x,tg.y-6,3,[pt.c[2],'#ffffff'],30,.25);SFX.hit()}}
+    else if(pt.a==='spit'){pet.atk=pt.rate*F.rate;const ox=pet.x,oy=pet.y-6,a=Math.atan2((tg.y-CY*tg.sz)-oy,tg.x-ox);
+      bullets.push({x:ox,y:oy,px:ox,py:oy,vx:Math.cos(a)*240,vy:Math.sin(a)*240,life:.6*F.range,max:.6*F.range,dmg:pt.dmg*pw,pierce:F.chain,aoe:(pt.aoe||0)*F.range,c:pt.c[2],fl:0,hit:null,own:false,pet:1});SFX.shoot()}
+    else{pet.atk=pt.rate*F.rate;let from={x:pet.x,y:pet.y-6},cur=tg;const hit=[];
+      for(let i=0;i<pt.chain+F.chain&&cur;i++){hit.push(cur);const cy=cur.y-CY*cur.sz;zaps.push({x1:from.x,y1:from.y,x2:cur.x,y2:cy,life:.12});from={x:cur.x,y:cy};
         let nx=null,nd=45*45;for(const z of zombies){if(z.dead||hit.includes(z))continue;const q=(z.x-cur.x)**2+(z.y-cur.y)**2;if(q<nd){nd=q;nx=z}}cur=nx}
-      hit.forEach(z=>hurtZ(z,pt.dmg*pw,0,0));SFX.laser()}
+      hit.forEach(z=>{z.byPet=1;hurtZ(z,pt.dmg*pw,0,0)});SFX.laser()}
   }
-  if(pt.k==='heal'){pet.healT+=dt;if(pet.healT>=pt.heal&&P.hp<P.maxhp){pet.healT=0;P.hp++;popup(P.x,P.y-24,'+1 HP','#ff4d6d');rings.push({x:P.x,y:P.y-CY,r:2,max:20,life:.4,c:'134,196,109'})}}
-  if(pt.k==='boom'&&P.charge<100){const was=P.charge;P.charge=Math.min(100,P.charge+1.1*dt);if(was<100&&P.charge>=100)tipOnce('boom','BOOM is ready! Tap it (or press Space) to blast the zombies around you')}
-  if(pt.k==='magnet')for(const p of pickups){const ex=P.x-p.x,ey=(P.y-8)-p.y,e=Math.hypot(ex,ey)||1;if(e<90){p.x+=ex/e*70*dt;p.y+=ey/e*70*dt}}
+  if(pt.k==='heal'){pet.healT+=dt;if(pet.healT>=pt.heal*F.rate&&P.hp<P.maxhp){pet.healT=0;P.hp++;popup(P.x,P.y-24,'+1 HP','#ff4d6d');rings.push({x:P.x,y:P.y-CY,r:2,max:20,life:.4,c:'134,196,109'})}}
+  if(pt.k==='boom'&&P.charge<100){const was=P.charge;P.charge=Math.min(100,P.charge+1.1*F.dmg*dt);if(was<100&&P.charge>=100)tipOnce('boom','BOOM is ready! Tap it (or press Space) to blast the zombies around you')}
+  if(pt.k==='magnet')for(const p of pickups){const ex=P.x-p.x,ey=(P.y-8)-p.y,e=Math.hypot(ex,ey)||1;if(e<90*F.range){p.x+=ex/e*70*dt;p.y+=ey/e*70*dt}}
 }
 function gotEgg(x,y){
   const left=PETS.map((_,i)=>i).filter(i=>!petSave.owned.includes(i));
@@ -1072,11 +1120,12 @@ function closePets(){setState(petFrom==='game'?petPrev:'title');try{document.act
 function buildPetGrid(){
   const own=petSave.owned,game=petFrom==='game';
   $('petCount').textContent=own.length+'/'+PETS.length;
-  $('petNote').textContent=game?'Tap a pet to send it in. Knocked-out pets rest '+PET_CD+' s. The game is paused.':'Beat bosses to find PET EGGS. Tap a pet to start runs with it.';
+  $('petNote').textContent=game?'Tap a pet to send it in. Knocked-out pets rest '+PET_CD+' s. The game is paused.':'Beat bosses to find PET EGGS. Pets earn XP from kills and evolve twice.';
   $('petGrid').innerHTML=PETS.map((pt,i)=>{const ok=own.includes(i),cd=Math.ceil(petCd[i]||0),act=game?pet&&pet.id===i:petSave.sel===i;
     const mx=game?(act?pet.max:petMax(i)):pt.hp,hp=game?Math.min(mx,act?pet.hp:petHp[i]==null?mx:petHp[i]):pt.hp;
+    const fm=petForm(i),xp=+petSave.xp[i]||0,evo=!ok?'':fm>=3?'FORM 3 (MAX)':'FORM '+fm+' · XP '+xp+'/'+EVO_XP[fm+1];
     const st=!ok?'Find an egg':cd>0?'RESTING '+cd+' S':act?(game?'OUT NOW':'STARTER'):game?'READY · HP '+Math.ceil(hp)+'/'+mx:'HP '+pt.hp;
-    return `<button class="pc${!ok?' lock':''}${cd>0?' ko':''}${act?' act':''}" data-i="${i}" aria-label="${ok?pt.n:'Locked pet'}"><img src="${PIMG[i]}" alt=""><span><b>${ok?pt.n:'???'}</b>${ok?pt.d:'A pet hides in an egg'}<i>${st}</i></span></button>`}).join('');
+    return `<button class="pc${!ok?' lock':''}${cd>0?' ko':''}${act?' act':''}" data-i="${i}" aria-label="${ok?pt.n:'Locked pet'}"><img src="${ok?PIMGF[i][fm]:PIMG[i]}" alt=""><span><b>${ok?petName(i):'???'}</b>${ok?pt.d:'A pet hides in an egg'}<i>${st}</i>${evo?'<i style="color:#ffd23f">'+evo+'</i>':''}</span></button>`}).join('');
 }
 function petClick(i){
   if(!petSave.owned.includes(i))return;
@@ -1094,7 +1143,7 @@ function useBomb(){
   updateHUD();
 }
 function kill(z){
-  kills++;
+  kills++;if(pet)petXP(z.byPet?3:1);
   chain=comboT>0?chain+1:1;combo=Math.min(8,chain);comboT=1.6;
   if(chain===5)callout('NICE CHAIN!');else if(chain===10)callout('GRAVE SWEEPER!');else if(chain===20)callout('NIGHT SHIFT HERO!');
   if(chain===8)callout('FRENZY!',true);
@@ -1220,8 +1269,9 @@ function update(dt){
       const dx=z.x-b.x,dy=(z.y-CY*z.sz)-b.y,rr=z.r+2;
       if(dx*dx+dy*dy<rr*rr){
         let d=b.dmg;if(P.perk==='crit'&&b.own&&!b.fl&&Math.random()<.2){d*=3;popup(z.x,z.y-20*z.sz,'CRIT','#ff5ee6')} // hero shots only (B5)
+        if(b.frost){z.slowT=1.6;burst(z.x,z.y-CY*z.sz,3,['#dff4ff','#7fd4ff'],25,.3)}
         if(b.aoe){explode(b.x,b.y,b.aoe,d);b.life=0;break}
-        const n=Math.hypot(b.vx,b.vy)||1;hurtZ(z,d,b.vx/n*(b.fl?8:50)/z.sz,b.vy/n*(b.fl?8:50)/z.sz);
+        const n=Math.hypot(b.vx,b.vy)||1;if(b.pet)z.byPet=1;hurtZ(z,d,b.vx/n*(b.fl?8:50)/z.sz,b.vy/n*(b.fl?8:50)/z.sz);
         burst(b.x,b.y,b.fl?1:3,b.fl?['#ff7a2f']:['#86c46d','#c9dd8f'],30,.25);if(!b.fl)SFX.hit();
         if(b.pierce>0){b.pierce--;(b.hit||(b.hit=[])).push(z)}else{b.life=0;break}
       }}}
@@ -1233,8 +1283,8 @@ function update(dt){
     for(const T of towers){const q=(T.x-z.x)**2+(T.y-z.y)**2;if(q<b2){b2=q;tw=T;gx=T.x;gy=T.y}}
     let slow=1;
     if(pet){const pt=PETS[pet.id],q=(pet.x-z.x)**2+(pet.y-z.y)**2;
-      if(q<b2||(pt.k==='taunt'&&q<pt.r*pt.r)){b2=q;tw=pet;gx=pet.x;gy=pet.y} // zombies go for the pet like a tower
-      if(pt.k==='aura'&&q<pt.r*pt.r)slow=.5}
+      const pr=pt.r*FORM[petForm(pet.id)].range;if(q<b2||(pt.k==='taunt'&&q<pr*pr)){b2=q;tw=pet;gx=pet.x;gy=pet.y} // zombies go for the pet like a tower
+      if(pt.k==='aura'&&q<pr*pr)slow=.5}
     const dx=gx-z.x,dy=gy-z.y,d=Math.hypot(dx,dy)||1;
     const wob=Math.sin(t*3+z.anim*9)*.35;let mv=1;
     z.atk=(z.atk||0)-dt;
@@ -1242,6 +1292,7 @@ function update(dt){
       if(PETS[tw.id].k==='thorns')hurtZ(z,1.5*petPow(),-dx/d*40/z.sz,-dy/d*40/z.sz)}}
     else if(tw&&!tw.isPet&&d<z.r+9){mv=0;if(z.atk<=0){z.atk=.9;tw.hp-=z.type==='boss'?6:z.sz>1?3:1;tw.flash=.1;burst(tw.x,tw.y-10,4,['#8a93a3','#5d6470'],35,.3);SFX.hit();
       tipOnce('tower','Zombies attack towers too! Towers get +4 HP after each wave')}}
+    if(z.slowT>0){z.slowT-=dt;slow=Math.min(slow,.5)}
     mv*=slow;
     z.x+=(dx/d+(-dy/d)*wob)*z.spd*mv*dt+z.kx*dt;z.y+=(dy/d+(dx/d)*wob)*z.spd*mv*dt+z.ky*dt;
     z.kx*=Math.pow(.002,dt);z.ky*=Math.pow(.002,dt);
@@ -1261,7 +1312,7 @@ function update(dt){
     T.fire-=dt;T.flash-=dt;
     const ts=tStat(T);let tg=null,bd=ts.range*ts.range;for(const z of zombies){const zx=z.x-T.x,zy=(z.y-CY*z.sz)-(T.y-15),q=zx*zx+zy*zy;if(q<bd&&z.x>-4&&z.x<W+4&&z.y>0&&z.y<H+12){bd=q;tg=z}}
     if(tg&&T.fire<=0){T.fire=ts.rate;const ox=T.x,oy=T.y-15,a=Math.atan2((tg.y-CY*tg.sz)-oy,tg.x-ox);
-      bullets.push({x:ox,y:oy,px:ox,py:oy,vx:Math.cos(a)*320,vy:Math.sin(a)*320,life:.6+.05*(T.lv-1),max:.6+.05*(T.lv-1),dmg:ts.dmg*P.pw,pierce:T.lv>=TOWER_LV?1:0,aoe:0,c:T.lv>=3?'#ffe28a':'#9ff0ff',fl:0,hit:null});
+      bullets.push({x:ox,y:oy,px:ox,py:oy,vx:Math.cos(a)*320,vy:Math.sin(a)*320,life:.6+.05*(T.lv-1),max:.6+.05*(T.lv-1),dmg:ts.dmg*P.pw,pierce:T.lv>=TOWER_LV&&!ts.aoe?1:0,aoe:ts.aoe,c:ts.shot,frost:ts.frost,fl:0,hit:null});
       parts.push({x:ox,y:oy,vx:0,vy:0,life:.06,max:.06,c:'#c9f6ff',sz:3});SFX.tower()}
   }
   towers.forEach(T=>{if(T.hp<=0){burst(T.x,T.y-10,26,['#8a93a3','#5d6470','#c9f6ff'],70,.7,2);splat(T.x,T.y,10,'#3c424d');SFX.pop();popup(T.x,T.y-28,'TOWER LOST','#ff4d6d')}});
@@ -1322,11 +1373,12 @@ function updateHUD(force){
   if(hudSet('bombPct',P.charge>=100?'READY':ch+'%')){$('bombFill').style.height=Math.min(100,P.charge)+'%';$('bomb').classList.toggle('ready',P.charge>=100)}
   const nt=nearTower();
   if(nt){hudSet('towerLbl','UPGRADE');hudSet('towerCost',nt.lv>=TOWER_LV?'LV MAX':'LV'+(nt.lv+1)+' $'+upCost(nt))}
-  else{hudSet('towerLbl','TOWER');hudSet('towerCost',towers.length>=TOWER_MAX?'MAX':Math.min(scrap,99)+'/'+TOWER_COST)}
+  {const ty=TTYPES[nt?nt.type||0:tType];if(hudSet('ttypeName',ty.n))$('ttypeBtn').style.borderColor=ty.g}
+  if(!nt){hudSet('towerLbl','TOWER');hudSet('towerCost',towers.length>=TOWER_MAX?'MAX':Math.min(scrap,99)+'/'+TOWER_COST)}
   const tr=nt?nt.lv<TOWER_LV&&scrap>=upCost(nt):scrap>=TOWER_COST&&towers.length<TOWER_MAX,tk=tr+':'+!!nt;
   if(hudC.tr!==tk){hudC.tr=tk;$('towerBtn').classList.toggle('ready',tr);$('towerBtn').classList.toggle('up',!!nt);$('towerBtn').setAttribute('aria-label',nt?'Upgrade this tower':'Build a tower')}
   let pi='NONE',pc='';
-  if(pet){pi=PETS[pet.id].n.toUpperCase()+'<br>HP '+Math.max(1,Math.round(pet.hp/pet.max*100))+'%';pc='on'}
+  if(pet){pi=petName(pet.id).toUpperCase()+'<br>HP '+Math.max(1,Math.round(pet.hp/pet.max*100))+'%';pc='on'}
   else{let m=1e9,id=-1;for(const k in petCd)if(petCd[k]>0&&petCd[k]<m){m=petCd[k];id=+k}if(id>=0){pi=PETS[id].n.toUpperCase()+'<br>BACK IN '+Math.ceil(m)+'S';pc='ko'}}
   if(hudSet('petInfo',pi,1))$('petBtn').className=pc;
   if(h||bf||(wt&&force))measureHud();
@@ -1353,18 +1405,20 @@ function render(){
   if(P){
     const ents=zombies.slice();ents.push(P,...(P.clones||[]),...towers);
     if(pet&&/^(play|paused|cards|pets|over)$/.test(state)){ents.push(pet);const pt=PETS[pet.id];
-      if(pt.k==='aura'||pt.k==='taunt'){ctx.strokeStyle=pt.k==='aura'?'rgba(150,200,255,.25)':'rgba(245,184,61,.2)';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(pet.x),Math.round(pet.y),pt.r,pt.r*.6,0,0,6.283);ctx.stroke()}}ents.sort((a,b)=>a.y-b.y);
+      if(pt.k==='aura'||pt.k==='taunt'){ctx.strokeStyle=pt.k==='aura'?'rgba(150,200,255,.25)':'rgba(245,184,61,.2)';ctx.lineWidth=1;ctx.beginPath();const pr=pt.r*FORM[petForm(pet.id)].range;ctx.ellipse(Math.round(pet.x),Math.round(pet.y),pr,pr*.6,0,0,6.283);ctx.stroke()}}ents.sort((a,b)=>a.y-b.y);
     ctx.fillStyle='rgba(0,0,0,.38)';
     for(const e of ents){const sz=e.sz||1;ctx.beginPath();ctx.ellipse(Math.round(e.x),Math.round(e.y),5*sz,1.6*sz,0,0,6.283);ctx.fill()}
     for(const e of ents){
       if(e===P)continue; // hero is drawn last, on top of the crowd
-      else if(e.isPet){drawSprite('pet'+e.id,e.x,e.y,e.face,e.moving&&(e.anim|0)%2?1:0,1,e.flash>0);
+      else if(e.isPet){const pf=petForm(e.id);if(pf===3){ctx.globalAlpha=.35+.15*Math.sin(t*6);ctx.strokeStyle='#ffd23f';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(e.x),Math.round(e.y),9,3,0,0,6.283);ctx.stroke();ctx.globalAlpha=1}
+        drawSprite('pet'+e.id+'_'+pf,e.x,e.y,e.face,e.moving&&(e.anim|0)%2?1:0,FORM[pf].sz,e.flash>0);
         if(e.hp<e.max){const bw=10,f=Math.max(0,e.hp/e.max);ctx.fillStyle='#0e0b14';ctx.fillRect(Math.round(e.x-bw/2)-1,Math.round(e.y-13),bw+2,3);
           ctx.fillStyle=f>.5?'#86c46d':f>.25?'#f5b83d':'#ff4d6d';ctx.fillRect(Math.round(e.x-bw/2),Math.round(e.y-12),Math.max(1,Math.round(bw*f)),1)}}
-      else if(e.isTower){const T=e;drawSprite('tower',T.x,T.y,1,0,1,T.flash>0);
-        const bw=16,f=T.hp/T.max;ctx.fillStyle='#0e0b14';ctx.fillRect(Math.round(T.x-bw/2)-1,Math.round(T.y-26),bw+2,4);
-        ctx.fillStyle=f>.5?'#86c46d':f>.25?'#f5b83d':'#ff4d6d';ctx.fillRect(Math.round(T.x-bw/2),Math.round(T.y-25),Math.max(1,Math.round(bw*f)),2);
-        if(T.lv>1){ctx.fillStyle='#ffd23f';for(let k=0;k<T.lv-1;k++)ctx.fillRect(Math.round(T.x-(T.lv-1)*2+k*4),Math.round(T.y-30),3,3)}
+      else if(e.isTower){const T=e,tk='tower'+(T.lv||1)+'_'+(T.type||0),th=SPR[tk][0].h;drawSprite(tk,T.x,T.y,1,0,1,T.flash>0);
+        if(T.lv>=5){ctx.globalAlpha=.25+.2*Math.sin(t*5);ctx.fillStyle=TTYPES[T.type||0].G;ctx.fillRect(Math.round(T.x)-1,Math.round(T.y-th+1),3,3);ctx.globalAlpha=1}
+        const bw=16,f=T.hp/T.max,by=Math.round(T.y-th-4);ctx.fillStyle='#0e0b14';ctx.fillRect(Math.round(T.x-bw/2)-1,by,bw+2,4);
+        ctx.fillStyle=f>.5?'#86c46d':f>.25?'#f5b83d':'#ff4d6d';ctx.fillRect(Math.round(T.x-bw/2),by+1,Math.max(1,Math.round(bw*f)),2);
+        if(T.lv>1){ctx.fillStyle='#ffd23f';for(let k=0;k<T.lv-1;k++)ctx.fillRect(Math.round(T.x-(T.lv-1)*2+k*4),by-4,3,3)}
         if(state==='play'&&P&&nearTower()===T){ctx.strokeStyle='rgba(255,210,63,.5)';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(T.x),Math.round(T.y),10,4,0,0,6.283);ctx.stroke()}}
       else if(e.life!==undefined){if(e.life<3&&(t*8|0)%2)continue;ctx.globalAlpha=.75;drawSprite('player',e.x,e.y,e.face,e.moving&&(e.anim|0)%2?1:0,1,false);
         ctx.globalAlpha=1;
