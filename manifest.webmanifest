@@ -1,0 +1,13 @@
+{
+  "name": "Zombie Calls",
+  "short_name": "Zombie Calls",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0e0b14",
+  "theme_color": "#0e0b14",
+  "icons": [
+    { "src": "zombie-icon.png", "sizes": "640x640", "type": "image/png", "purpose": "any" }
+  ]
+}

@@ -7,6 +7,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Zombie Calls">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0e0b14">
 <link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAjklEQVR42mNgIBJIi6j8JwUzUBvQ3QHoBrYdySUJU+ygAXMAuRYS66DB6wBCFm96MA2MaeaQQe8AUjEuBw8+B+CyGFcBQ2r2I2T+4HfAfwcHMCbVAYT0DR0HjNw0QGs89B3g2+CCgoeuA2hdDQ9YXUA1B8DEP7+6BMak8oePA8jFQ8cBo63i0Z7RiO0dAwD7UTXS07K0DwAAAABJRU5ErkJggg==">
 <link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAYAAAA9zQYyAAACtElEQVR42u3doRHCMBSA4Q6B43AYjiUqsIzCDihGYBBm6ARMgMYyQBkhJpCXvE/8tndNv6dyTabd8bBKozRZBAEtAS0BLQEtoCWgJaAloCWgBbQEtAS0BLQEtICWgJaAbtp2sx8yoIEGGmiggQYaaKCBBhpooIEGGmiggQYaaKCBBhro6hBvy2XIMg8G0EADDTTQQAMNNNBAAw000EADDTTQQAMNNNBApwKdGWKPgwE00EADDTTQQAtooAU00EADDTTQQAMNNNACOgnWx+teDOy+0AMNNNBAC2iggQYaaKCBBhpooIEGGmgBDTTQQCvsoAINNNBAC2iggQYaaKCBBhpooIEGGmgBDTTQQAfH+s8LeEY9ty7a9wIaaKCBBhpooIEGGmiggQYaaKCBBhpooIEGGmigGy7QOs/FRgUd7d2BBhpooIEGGmiggQYaaKCBBhpooIEGGmiggQYaaDuFdgqBBhpooIEGGmiggQYaaKCBBhpooIEGGmiggQYaaOfWqd+LhYAW0EALaKCBBlpAAy2ggRbQQAtoAQ108M7XU5WABhpooIEGGmiggQYaaKCBBhpooIEGGmiggQYa6CSgobcL+GusQAtooAU00EADDTTQQAtooAU00AIaaKCBbnie2uf9LDbqc4AGGmiggQYaaKCBBhpooIEGGmiggQYaaKCBBhpooJtcrtNjQAMNNNBAAw000EADDTTQQAMNNNBAAw000EADDXRw0H7T8nsV0EADDbSABlpAAw000EADDTTQQAMtoIEW0AHRZx6MWuvTow2ggQYaaKCBBhpooIEGGmiggQYaaKCBBhpooIEGOvhgRCvzNwUaaKCBBhpooIEGGmiggQYaaKCBBhpooIEGGmigJaAFtAS0BLQEtAS0gJaAloCWgJaAFtAS0BLQEtAS0AJa6qcvZvZEEbQ1SQ4AAAAASUVORK5CYII=">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -612,7 +614,7 @@ function unlockAudio(){
     noiseBuf=AC.createBuffer(1,AC.sampleRate*.5,AC.sampleRate);const d=noiseBuf.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;
     setInterval(scheduleMusic,40);
   }catch(e){AC=null}}
-  if(AC&&AC.state==='suspended')AC.resume();
+  if(AC&&AC.state!=='running')try{AC.resume().catch(()=>{})}catch(e){} // iOS uses 'interrupted' after a call or screen lock
 }
 function tone(f,d,type='square',vol=.15,slide=0,dest,when){
   if(!AC)return;const t=when||AC.currentTime,o=AC.createOscillator(),g=AC.createGain();
@@ -862,7 +864,7 @@ function saveRunNow(){
   if(score>best){best=score;try{localStorage.setItem('gs-best',best)}catch(e){}}
   if(!playerName){addPending(score,wave,P.hero,runId);return}
   const m=monthKey();upsertLocal(m,score,wave,P.hero,runId);
-  if(online&&canPost){try{fetch(ONLINE.url.replace(/\/$/,'')+'/rest/v1/rpc/submit_score',{method:'POST',keepalive:true,headers:{apikey:ONLINE.key,'Content-Type':'application/json'},
+  if(online&&canPost){queueScore({m,score,wave,hero:P.hero});try{fetch(ONLINE.url.replace(/\/$/,'')+'/rest/v1/rpc/submit_score',{method:'POST',keepalive:true,headers:{apikey:ONLINE.key,'Content-Type':'application/json'},
       body:JSON.stringify({p_player:UID,p_name:playerName,p_month:m,p_score:score|0,p_wave:wave|0,p_hero:P.hero|0})}).catch(()=>{})}catch(e){}}
   else if(CDB&&canPost)pushCloud({m,score,wave,hero:P.hero});
 }
@@ -903,7 +905,9 @@ async function loadOnline(m){
   if(online){
     try{UID=localStorage.getItem('gs-pid')}catch(e){}
     if(!UID||!/^[0-9a-f-]{36}$/.test(UID)){UID=(crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16)));try{localStorage.setItem('gs-pid',UID)}catch(e){}}
-    canPost=true;loadOnline(monthKey());return;
+    canPost=true;loadOnline(monthKey());setTimeout(flushOutbox,0);
+    if('serviceWorker' in navigator&&location.protocol==='https:')try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){} // lets the website work offline
+    return;
   }
   const c=window.claude;if(!c||typeof c.use!=='function'){cloudState='off';return}
   let db=null,user=null;try{[db,user]=await Promise.all([c.use('db'),c.use('user')])}catch(e){}
@@ -919,9 +923,19 @@ async function loadOnline(m){
       refreshRank()},
     e=>{clearTimeout(timer);cloudState='error';refreshRank()})}catch(e){cloudState='error'}
 })();
+// offline queue (public site): scores that couldn't be sent wait in gs-outbox and upload when the phone is back online.
+// submit_score keeps the best score per month, so sending one twice is harmless.
+let outbox=[];try{const v=JSON.parse(localStorage.getItem('gs-outbox')||'[]');if(Array.isArray(v))outbox=v.filter(o=>o&&o.m&&+o.score>0).slice(-24)}catch(e){}
+const saveOutbox=()=>{try{localStorage.setItem('gs-outbox',JSON.stringify(outbox))}catch(e){}};
+function queueScore(e){if(!online||!(e.score>0))return;const o=outbox.find(x=>x.m===e.m);if(o){if(e.score>o.score)Object.assign(o,{score:e.score,wave:e.wave,hero:e.hero})}else outbox.push({m:e.m,score:e.score|0,wave:e.wave|0,hero:e.hero|0});saveOutbox()}
+let flushing=false;
+async function flushOutbox(){if(!online||!canPost||!UID||flushing||!outbox.length||navigator.onLine===false)return;flushing=true;
+  try{for(const o of outbox.slice()){try{await api('rpc/submit_score',{method:'POST',body:JSON.stringify({p_player:UID,p_name:playerName||'PLAYER',p_month:o.m,p_score:o.score|0,p_wave:o.wave|0,p_hero:o.hero|0})});
+      outbox=outbox.filter(x=>x!==o);saveOutbox()}catch(e){break}}
+    if(state==='rank')loadOnline(rankMonth)}finally{flushing=false}}
 function pushCloud(entry){
   if(online){if(!entry)return wq;wq=wq.then(async()=>{
-      try{await api('rpc/submit_score',{method:'POST',body:JSON.stringify({p_player:UID,p_name:playerName||'PLAYER',p_month:entry.m,p_score:entry.score|0,p_wave:entry.wave|0,p_hero:entry.hero|0})})}catch(e){}
+      try{await api('rpc/submit_score',{method:'POST',body:JSON.stringify({p_player:UID,p_name:playerName||'PLAYER',p_month:entry.m,p_score:entry.score|0,p_wave:entry.wave|0,p_hero:entry.hero|0})});flushOutbox()}catch(e){queueScore(entry)}
       await loadOnline(entry.m)});return wq}
   wq=wq.then(async()=>{
     if(!CDB||!canPost||!UID)return;
@@ -974,6 +988,7 @@ function renderRank(){
   if(rankTab==='device')note='Best scores played on this device.';
   else if(cloudState==='off')note='The shared ranking works when you open the game link in Claude while signed in. Tap THIS DEVICE for scores played here.';
   else if(cloudState==='slow')note="Can't reach the shared ranking right now. Try again later.";
+  else if(cloudState==='error'&&online&&navigator.onLine===false)note="You're offline. Your scores are saved and will be added to the ranking when you're back online.";
   else if(cloudState==='error')note="The shared ranking couldn't load"+(online&&onlineErr?' ('+onlineErr+')':'')+". Tap THIS DEVICE for scores played here.";
   else if(online)note='Everyone who plays this game can get on this ranking. Your best score each month is added automatically.';
   else if(!canPost)note="You can see this ranking, but your account can't add scores to it. Your scores are saved under THIS DEVICE.";
@@ -983,15 +998,17 @@ function renderRank(){
 
 /* ---------- input ---------- */
 const joy={id:null,ox:0,oy:0,x:0,y:0,dx:0,dy:0},JR=46,keys={};
-cvs.addEventListener('pointerdown',e=>{e.preventDefault();unlockAudio();if(state!=='play'||joy.id!==null)return;
+cvs.addEventListener('pointerdown',e=>{e.preventDefault();unlockAudio();if(state!=='play')return;
+  if(joy.id!==null&&joy.id!==e.pointerId&&performance.now()-(joy.last||0)<250)return; // a stale finger (lost while the app was in the background) never blocks a new touch
+  joy.last=performance.now();
   joy.id=e.pointerId;joy.ox=joy.x=e.clientX;joy.oy=joy.y=e.clientY;joy.dx=joy.dy=0;try{cvs.setPointerCapture(e.pointerId)}catch(_){}});
-cvs.addEventListener('pointermove',e=>{if(e.pointerId!==joy.id)return;e.preventDefault();
+cvs.addEventListener('pointermove',e=>{if(e.pointerId!==joy.id)return;e.preventDefault();joy.last=performance.now();
   let dx=e.clientX-joy.ox,dy=e.clientY-joy.oy;const d=Math.hypot(dx,dy);
   if(d>JR){joy.ox+=dx*(1-JR/d);joy.oy+=dy*(1-JR/d);dx=e.clientX-joy.ox;dy=e.clientY-joy.oy}
   joy.x=e.clientX;joy.y=e.clientY;const m=Math.hypot(dx,dy);
   joy.dx=m<6?0:dx/JR;joy.dy=m<6?0:dy/JR;});
 const endJoy=e=>{if(e.pointerId===joy.id){joy.id=null;joy.dx=joy.dy=0}};
-cvs.addEventListener('pointerup',endJoy);cvs.addEventListener('pointercancel',endJoy);
+cvs.addEventListener('pointerup',endJoy);cvs.addEventListener('pointercancel',endJoy);cvs.addEventListener('lostpointercapture',endJoy);
 document.addEventListener('gesturestart',e=>e.preventDefault());
 document.addEventListener('touchmove',e=>{if(e.target===cvs)e.preventDefault()},{passive:false});
 addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;const k=e.key.toLowerCase();keys[k]=1;
@@ -1041,8 +1058,13 @@ $('towerBtn').addEventListener('click',e=>{if(e.detail===0&&state==='play')build
 $('ttypeBtn').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();unlockAudio();if(state==='play')switchTowerType()});
 $('ttypeBtn').addEventListener('click',e=>{if(e.detail===0&&state==='play')switchTowerType()});
 $('bomb').addEventListener('click',e=>{if(e.detail===0&&state==='play')useBomb()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden){saveRunNow();if(state==='play')setState('paused')}});
-window.addEventListener('pagehide',saveRunNow);
+// leaving or coming back to the app: clear touches and keys that never got their 'up' event, re-measure the screen, wake the sound
+function resetInput(){joy.id=null;joy.dx=joy.dy=0;for(const k in keys)keys[k]=0}
+function onResume(){resetInput();resize();needDraw=true;if(P&&/^(play|paused|cards|pets)$/.test(state))updateHUD(true);if(AC&&AC.state!=='running')try{AC.resume().catch(()=>{})}catch(e){};flushOutbox()}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){saveRunNow();resetInput();if(state==='play')setState('paused')}else onResume()});
+window.addEventListener('pagehide',()=>{saveRunNow();resetInput()});
+window.addEventListener('pageshow',onResume);window.addEventListener('focus',onResume);window.addEventListener('blur',resetInput);
+window.addEventListener('online',flushOutbox);
 addEventListener('resize',resize);
 
 /* ---------- actions ---------- */
