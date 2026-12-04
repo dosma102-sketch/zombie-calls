@@ -166,7 +166,7 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 <button id="petBtn" aria-label="Pets: swap your pet"><span>PET<small id="petInfo">-</small></span></button>
 <button id="ttypeBtn" aria-label="Change tower type"><span>TYPE<small id="ttypeName">GUN</small></span></button>
 <button id="towerBtn" aria-label="Build a tower"><span><span id="towerLbl">TOWER</span><small id="towerCost">0/15</small></span></button>
-<button id="bomb" aria-label="Boom: clear nearby zombies"><div class="fill" id="bombFill"></div><span>BOOM<small id="bombPct">0%</small></span></button>
+<button id="bomb" aria-label="Boom: clear nearby zombies"><div class="fill" id="bombFill"></div><span>BOOM<small id="bombPct">30S</small></span></button>
 <div id="banner"><b id="bannerT">WAVE 1</b><small id="bannerS"></small></div>
 <div id="tip" role="status"></div>
 <div id="callout"></div>
@@ -179,7 +179,7 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
     <div class="how">
       <b>DRAG</b> anywhere to move<br>
       <b>AUTO-FIRE</b> hits the closest zombie<br>
-      <b>BOOM</b> fills as you kill. Tap it to blast the crowd<br>
+      <b>BOOM</b> is ready every 30 seconds. Tap it to blast the crowd<br>
       <b>TOWER</b> costs 15 scrap from kills. It shoots until it breaks
     </div>
     <div class="legend" id="legend"></div>
@@ -361,7 +361,7 @@ const WEAP={
   dawn:{n:'Sunburst',rate:.42,dmg:2,star:10,pierce:99,spd:380,life:.6,c:'#fff3a0'}
 };
 const PERK={none:'Steady and simple',tough:'+2 extra hearts',swift:'Runs 30% faster',magnet:'Pulls drops toward you',regen:'Heals 1 heart every 20s',
-  charger:'BOOM charges 60% faster',lucky:'Twice as many drops',crit:'20% chance of triple damage',vamp:'Heals after every 12 kills',guard:'Longer safety after a hit'};
+  charger:'Bigger BOOM blast',lucky:'Twice as many drops',crit:'20% chance of triple damage',vamp:'Heals after every 12 kills',guard:'Longer safety after a hit'};
 const SKIN={a:'#f0c09a',b:'#d19a6a',c:'#9a6440',d:'#6b4228',r:'#aeb8c4',g:'#a8cfa0'};
 const HEROES=`Rookie Rae|cap|#f5b83d|a|#3f7fd9|#2c2f4a|pistol|none
 Dusty Jo|cap|#b07a3a|b|#8a5a2b|#3b2f25|shotgun|none
@@ -445,7 +445,7 @@ const PETS=[
   {n:'Frostfluff',t:'blob',c:['#dceaf6','#8fb4d8','#5ee6ff'],hp:16,a:'melee',dmg:1.3,rate:.7,k:'aura',r:30,d:'Chomps and chills zombies'},
   {n:'Thornback',t:'quad',c:['#3f6b3a','#24401f','#e84a5f'],hp:22,a:'melee',dmg:1.4,rate:.7,k:'thorns',d:'Zombies that bite it get hurt'},
   {n:'Voltmoth',t:'bug',c:['#ff5ee6','#a03a9a','#fff3a0'],hp:10,a:'zap',dmg:1.3,rate:1.3,chain:5,k:'',d:'Big chain zap hits 5 zombies'},
-  {n:'Lumibun',t:'quad',c:['#f3ead2','#c8b890','#ffd23f'],hp:14,a:'spit',dmg:.8,rate:.9,k:'boom',d:'Slowly fills your BOOM'}
+  {n:'Lumibun',t:'quad',c:['#f3ead2','#c8b890','#ffd23f'],hp:14,a:'spit',dmg:1.2,rate:.9,k:'',d:'Spits bright, strong shots'}
 ];
 // evolution: form 2 grows a crown and accent markings, form 3 gets gold spikes, glowing eyes and is drawn 1.5x bigger
 const FORM=[null,{dmg:1,range:1,hp:1,rate:1,chain:0,sz:1},{dmg:1.6,range:1.3,hp:1.4,rate:.85,chain:1,sz:1},{dmg:2.4,range:1.6,hp:2,rate:.7,chain:2,sz:1.5}];
@@ -1102,7 +1102,6 @@ function petTick(dt){
       hit.forEach(z=>{z.byPet=1;hurtZ(z,pt.dmg*pw,0,0)});SFX.laser()}
   }
   if(pt.k==='heal'){pet.healT+=dt;if(pet.healT>=pt.heal*F.rate&&P.hp<P.maxhp){pet.healT=0;P.hp++;popup(P.x,P.y-24,'+1 HP','#ff4d6d');rings.push({x:P.x,y:P.y-CY,r:2,max:20,life:.4,c:'134,196,109'})}}
-  if(pt.k==='boom'&&P.charge<100){const was=P.charge;P.charge=Math.min(100,P.charge+1.1*F.dmg*dt);if(was<100&&P.charge>=100)tipOnce('boom','BOOM is ready! Tap it (or press Space) to blast the zombies around you')}
   if(pt.k==='magnet')for(const p of pickups){const ex=P.x-p.x,ey=(P.y-8)-p.y,e=Math.hypot(ex,ey)||1;if(e<90*F.range){p.x+=ex/e*70*dt;p.y+=ey/e*70*dt}}
 }
 function gotEgg(x,y){
@@ -1135,11 +1134,13 @@ function petClick(i){
   if(!pet||pet.id!==i)summonPet(i);
   closePets();updateHUD(true);
 }
+// BOOM works on a fixed 30 s cooldown (P.charge counts 0..100 over BOOM_CD seconds)
 function useBomb(){
   if(P.charge<100)return;P.charge=0;SFX.boom();shake=7;freeze=Math.max(freeze,.1);whiteFlash=.35;
-  rings.push({x:P.x,y:P.y-CY,r:4,max:110,life:.45,c:'255,200,90'});
+  const BR=110*(P.perk==='charger'?1.3:1)*(1+.2*ups.boom);
+  rings.push({x:P.x,y:P.y-CY,r:4,max:BR,life:.45,c:'255,200,90'});
   bombing=true; // kills (and bloater chains) from this BOOM add no charge to the next one (B1)
-  try{for(const z of zombies.slice()){const d=Math.hypot(z.x-P.x,z.y-P.y);if(d<110){const a=Math.atan2(z.y-P.y,z.x-P.x);
+  try{for(const z of zombies.slice()){const d=Math.hypot(z.x-P.x,z.y-P.y);if(d<BR){const a=Math.atan2(z.y-P.y,z.x-P.x);
     hurtZ(z,z.type==='boss'?25:z.type==='brute'||z.type==='splitter'?14:99,Math.cos(a)*140/z.sz,Math.sin(a)*140/z.sz)}}}finally{bombing=false}
   updateHUD();
 }
@@ -1152,8 +1153,6 @@ function kill(z){
   popup(z.x,z.y-17*z.sz,'+'+pts,combo>2?'#f5b83d':'#f3ead2');
   burst(z.x,z.y-CY*z.sz,10*z.sz,z.type==='bloater'?['#d8f06a','#a7b85a','#ffe066']:['#86c46d','#4d8044','#c9dd8f'],55*Math.sqrt(z.sz),.6,z.sz>1?2:1);
   splat(z.x,z.y,7*z.sz,'#2f5a2a');
-  if(!bombing){const was=P.charge;P.charge=Math.min(100,P.charge+z.ch*(P.perk==='charger'?1.6:1)*(1+.3*ups.boom));
-    if(was<100&&P.charge>=100)tipOnce('boom','BOOM is ready! Tap it (or press Space) to blast the zombies around you')}
   scrap+=(z.type==='boss'?20:z.type==='brute'?5:z.type==='splitter'?3:1)+(pet&&PETS[pet.id].k==='magnet'&&Math.random()<.35?1:0);
   // bosses may drop a PET EGG (always on the first boss kill ever)
   if(z.type==='boss'&&(!petSave.boss1||Math.random()<.5)){petSave.boss1=1;savePets();
@@ -1202,7 +1201,7 @@ const CARDS=[
   {k:'rate',n:'TRIGGER',d:'+15% fire rate'},
   {k:'heart',n:'+1 HEART',d:'One more heart, filled'},
   {k:'tower',n:'IRON TOWERS',d:'Towers +10 HP'},
-  {k:'boom',n:'QUICK BOOM',d:'BOOM fills 30% faster'},
+  {k:'boom',n:'BIG BOOM',d:'BOOM blast 20% bigger'},
   {k:'clone',n:'LONG CLONES',d:'Clones last +8 s'},
   {k:'pierce',n:'PIERCE',d:'Shots go through +1 zombie'},
   {k:'speed',n:'SNEAKERS',d:'Move 12% faster'},
@@ -1240,8 +1239,10 @@ function fire(tgt,sh=P){
   if(!w.flame)parts.push({x:ox+sh.face,y:oy-1,vx:0,vy:0,life:.05,max:.05,c:'#fff3a0',sz:3});
   if(w.flame){if(Math.random()<.3)SFX.flame()}else if(w.pierce>50)SFX.laser();else SFX.shoot();
 }
+const BOOM_CD=30;
 function update(dt){
   t+=dt;
+  if(P.charge<100){P.charge=Math.min(100,P.charge+100/BOOM_CD*dt);if(P.charge>=100)tipOnce('boom','BOOM is ready! Tap it (or press Space) to blast the zombies around you')}
   let mx=joy.dx+((keys.d||keys.arrowright)?1:0)-((keys.a||keys.arrowleft)?1:0);
   let my=joy.dy+((keys.s||keys.arrowdown)?1:0)-((keys.w||keys.arrowup)?1:0);
   const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml}
@@ -1371,7 +1372,7 @@ function updateHUD(force){
   if(P.spread>0)b+=`<span class="buff" style="color:#5ee6ff">SPREAD ${Math.ceil(P.spread)}</span>`;if(cl)b+=`<span class="buff" style="color:#c9a2ff">CLONE${P.clones.length>1?' x2':''} ${cl}</span>`;
   const bf=hudSet('buffs',b,1);
   const ch=P.charge|0;
-  if(hudSet('bombPct',P.charge>=100?'READY':ch+'%')){$('bombFill').style.height=Math.min(100,P.charge)+'%';$('bomb').classList.toggle('ready',P.charge>=100)}
+  if(hudSet('bombPct',P.charge>=100?'READY':Math.ceil((100-P.charge)*BOOM_CD/100)+'S')){$('bombFill').style.height=Math.min(100,P.charge)+'%';$('bomb').classList.toggle('ready',P.charge>=100)}
   const nt=nearTower();
   if(nt){hudSet('towerLbl','UPGRADE');hudSet('towerCost',nt.lv>=TOWER_LV?'LV MAX':'LV'+(nt.lv+1)+' $'+upCost(nt))}
   {const ty=TTYPES[nt?nt.type||0:tType];if(hudSet('ttypeName',ty.n))$('ttypeBtn').style.borderColor=ty.g}
