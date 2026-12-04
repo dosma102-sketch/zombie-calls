@@ -669,7 +669,7 @@ function switchHero(i){
   P=n;prog.sel=i;saveProg();
   burst(P.x,P.y-CY,18,['#c9a2ff','#ffffff','#f5b83d'],55,.6);popup(P.x,P.y-26,HEROES[i].name.toUpperCase()+'!','#f5b83d');SFX.pick();updateHUD(true);
 }
-function newGame(){
+function newGame(){runId=Date.now();
   newBg(0);ups={...UP0};
   P=makePlayer(prog.sel);
   zombies=[];bullets=[];parts=[];decals=[];pickups=[];popups=[];rings=[];runUnlocks=[];towers=[];scrap=0;towerTip=0;
@@ -779,7 +779,9 @@ let playerName='';try{playerName=cleanName(localStorage.getItem('gs-name'))}catc
 let localRank={};try{localRank=JSON.parse(localStorage.getItem('gs-rank')||'{}')||{}}catch(e){}
 let afterName=null,nameFrom='title';
 // First run: play straight away; the name is asked after game over ("Save your score as"). Unsaved scores post once a name is given.
-let pendingScores=[];
+let pendingScores=[];try{const v=JSON.parse(localStorage.getItem('gs-pending')||'[]');if(Array.isArray(v))pendingScores=v.filter(p=>p&&+p.score>0).slice(-5)}catch(e){}
+const savePending=()=>{try{localStorage.setItem('gs-pending',JSON.stringify(pendingScores))}catch(e){}};
+let runId=0;
 function go(){newGame()}
 function saveOverName(){
   const n=cleanName($('overName').value);
@@ -787,7 +789,23 @@ function saveOverName(){
   playerName=n;try{localStorage.setItem('gs-name',n)}catch(e){}
   $('saveBox').hidden=true;flushPending();
 }
-function flushPending(){const list=pendingScores;pendingScores=[];list.forEach(p=>postScore(p.score,p.wave,p.hero))}
+function flushPending(){const list=pendingScores;pendingScores=[];savePending();list.forEach(p=>postScore(p.score,p.wave,p.hero,p.rid))}
+function addPending(sc,wv,hero,rid){if(sc<=0)return;const o=pendingScores.find(p=>rid&&p.rid===rid);
+  if(o){if(sc>=o.score)Object.assign(o,{score:sc,wave:wv,hero})}else pendingScores.push({score:sc,wave:wv,hero,rid});savePending()}
+// leaving the page mid-run (closing the tab or app, switching away) saves the run's score right away; the run can still go on after
+function saveRunNow(){
+  const inRun=state==='play'||state==='paused'||state==='cards'||(state==='pets'&&petFrom==='game');
+  if(!inRun||!P||score<=0)return;
+  if(score>best){best=score;try{localStorage.setItem('gs-best',best)}catch(e){}}
+  if(!playerName){addPending(score,wave,P.hero,runId);return}
+  const m=monthKey();upsertLocal(m,score,wave,P.hero,runId);
+  if(online&&canPost){try{fetch(ONLINE.url.replace(/\/$/,'')+'/rest/v1/rpc/submit_score',{method:'POST',keepalive:true,headers:{apikey:ONLINE.key,'Content-Type':'application/json'},
+      body:JSON.stringify({p_player:UID,p_name:playerName,p_month:m,p_score:score|0,p_wave:wave|0,p_hero:P.hero|0})}).catch(()=>{})}catch(e){}}
+  else if(CDB&&canPost)pushCloud({m,score,wave,hero:P.hero});
+}
+function upsertLocal(m,sc,wv,hero,rid){const list=(localRank[m]=localRank[m]||[]);const o=rid?list.find(r=>r.rid===rid):null;
+  if(o){if(sc>=o.score)Object.assign(o,{name:playerName||'PLAYER',score:sc,wave:wv,hero})}else list.push({name:playerName||'PLAYER',score:sc,wave:wv,hero,rid});
+  list.sort((a,b)=>b.score-a.score);if(list.length>20)list.length=20;saveLocalRank()}
 function askName(then,from){afterName=then||null;nameFrom=from||state;$('nameIn').value=playerName;$('nameErr').textContent='';
   $('nameOk').textContent=then?"LET'S GO":'SAVE';setState('name');setTimeout(()=>{try{$('nameIn').focus()}catch(e){}},60)}
 function saveName(){
@@ -861,10 +879,9 @@ function rowsFor(tab,m){
   return cloudRows.filter(r=>r.months&&r.months[m]).map(r=>({name:cleanName(r.name)||'PLAYER',score:+r.months[m].score||0,wave:+r.months[m].wave||0,hero:+r.months[m].hero||0,me:!!UID&&r.id===UID}))
     .sort((a,b)=>b.score-a.score).slice(0,100);
 }
-async function postScore(sc,wv,hero){
+async function postScore(sc,wv,hero,rid){
   if(sc<=0)return;
-  const m=monthKey(),list=(localRank[m]=localRank[m]||[]);
-  list.push({name:playerName||'PLAYER',score:sc,wave:wv,hero});list.sort((a,b)=>b.score-a.score);if(list.length>20)list.length=20;saveLocalRank();
+  const m=monthKey();upsertLocal(m,sc,wv,hero,rid);
   if((CDB||online)&&canPost)await pushCloud({m,score:sc,wave:wv,hero});
   const tab=(CDB||online)&&canPost?'all':'device',rows=rowsFor(tab,m);
   const pos=tab==='all'?rows.findIndex(r=>r.me):rows.findIndex(r=>r.me&&r.score===sc);
@@ -958,7 +975,8 @@ $('bomb').addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagatio
 // keyboard activation (Enter/Space on the focused button) arrives as a click with detail 0 (B7)
 $('towerBtn').addEventListener('click',e=>{if(e.detail===0&&state==='play')buildTower()});
 $('bomb').addEventListener('click',e=>{if(e.detail===0&&state==='play')useBomb()});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&state==='play')setState('paused')});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){saveRunNow();if(state==='play')setState('paused')}});
+window.addEventListener('pagehide',saveRunNow);
 addEventListener('resize',resize);
 
 /* ---------- actions ---------- */
@@ -1100,8 +1118,8 @@ function gameOver(){
   $('overProg').textContent=u>=HEROES.length?'All heroes unlocked!':`Waves cleared in total: ${prog.waves}. ${u*10-prog.waves} more for the next hero.`;
   $('overRankLine').textContent='';
   SFX.over();setState('over');
-  if(playerName){$('saveBox').hidden=true;postScore(score,wave,P.hero)}
-  else{if(score>0)pendingScores.push({score,wave,hero:P.hero});$('saveBox').hidden=!pendingScores.length;$('overName').value='';$('overNameErr').textContent=''}
+  if(playerName){$('saveBox').hidden=true;postScore(score,wave,P.hero,runId)}
+  else{addPending(score,wave,P.hero,runId);$('saveBox').hidden=!pendingScores.length;$('overName').value='';$('overNameErr').textContent=''}
 }
 function waveCleared(){
   const before=unlocked();prog.waves++;saveProg();const after=unlocked();
