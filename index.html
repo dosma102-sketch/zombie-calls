@@ -184,7 +184,9 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
     </div>
     <div class="legend" id="legend"></div>
     <button class="herochip" id="heroChip"></button>
+    <button class="big" id="contBtn" hidden>CONTINUE</button>
     <button class="big" id="startBtn">START GAME</button>
+    <p class="note" id="ckNote" hidden></p>
     <div class="row"><button class="ghost" id="rankBtn">RANKING</button><button class="ghost" id="petsTitle">PETS</button></div>
     <p class="note" id="bestNote"></p>
     <p class="note">Keyboard: WASD or arrows, Space for Boom, T for tower, H to switch hero, G for tower type, E for pets, P to pause, M for sound</p>
@@ -207,7 +209,7 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
       <p class="err" id="overNameErr"></p>
       <button class="ghost" id="overSave">SAVE SCORE</button>
     </div>
-    <div class="row"><button class="big" id="againBtn">PLAY AGAIN</button><button class="ghost" id="overHeroes">HEROES</button><button class="ghost" id="overRankBtn">RANKING</button></div>
+    <div class="row"><button class="big" id="overCont" hidden>CONTINUE</button><button class="big" id="againBtn">PLAY AGAIN</button><button class="ghost" id="overHeroes">HEROES</button><button class="ghost" id="overRankBtn">RANKING</button></div>
   </div>
 </div>
 
@@ -706,13 +708,24 @@ function switchHero(i){
   P=n;prog.sel=i;saveProg();
   burst(P.x,P.y-CY,18,['#c9a2ff','#ffffff','#f5b83d'],55,.6);popup(P.x,P.y-26,HEROES[i].name.toUpperCase()+'!','#f5b83d');SFX.pick();updateHUD(true);
 }
-function newGame(){runId=Date.now();tType=0;
+// checkpoints: clearing wave 10, 20, 30... saves a restart point on this device (gs-ckpt).
+// A continued run starts at the next wave with the score it had at that checkpoint, so the ranking stays the same as playing straight through.
+let ckpt=null;try{const v=JSON.parse(localStorage.getItem('gs-ckpt')||'null');if(v&&v.w>1&&(v.w-1)%10===0)ckpt={w:v.w|0,score:Math.max(0,v.score|0)}}catch(e){}
+function saveCkpt(){try{localStorage.setItem('gs-ckpt',JSON.stringify(ckpt))}catch(e){}}
+function ckLabels(){const on=!!ckpt;
+  for(const id of ['contBtn','overCont']){$(id).hidden=!on;if(on)$(id).textContent='CONTINUE · WAVE '+ckpt.w}
+  $('startBtn').textContent=on?'NEW GAME (WAVE 1)':'START GAME';$('startBtn').className=on?'ghost':'big';
+  $('againBtn').textContent=on?'FROM WAVE 1':'PLAY AGAIN';$('againBtn').className=on?'ghost':'big';
+  $('ckNote').hidden=!on;if(on)$('ckNote').textContent='Checkpoint: wave '+ckpt.w+', starting score '+ckpt.score}
+function newGame(fromCk){runId=Date.now();tType=0;const ck=fromCk&&ckpt?ckpt:null;
   newBg(0);ups={...UP0};
   P=makePlayer(prog.sel);
   zombies=[];bullets=[];parts=[];decals=[];pickups=[];popups=[];rings=[];runUnlocks=[];towers=[];scrap=0;towerTip=0;
   pet=null;petHp={};petCd={};runPets=[];zaps=[];lastKO=-1; // pets start each run fully healed and rested
   score=0;wave=0;combo=1;comboT=0;kills=0;seen={};summonPet(petSave.sel,true);shake=0;hurtFlash=0;breakT=0;chain=0;freeze=0;whiteFlash=0;cardsDue=false;bannerQ=[];
-  startWave(1);setState('play');updateHUD(true);
+  if(ck){score=ck.score;scrap=20;wave=ck.w-1}
+  startWave(ck?ck.w:1);setState('play');updateHUD(true);
+  if(ck)callout('CHECKPOINT · WAVE '+ck.w,true);
 }
 function startWave(n){
   wave=n;queue=[];const count=4+n*3;
@@ -771,6 +784,7 @@ function setState(s){
   needDraw=true;if(inGame)measureHud();
   if(s!=='play'){joy.id=null;joy.dx=joy.dy=0}
   if(s==='title')refreshTitle();
+  if(s==='title'||s==='over')ckLabels();
 }
 function refreshTitle(){
   if(curTheme!==0)newBg(0);
@@ -819,7 +833,7 @@ let afterName=null,nameFrom='title';
 let pendingScores=[];try{const v=JSON.parse(localStorage.getItem('gs-pending')||'[]');if(Array.isArray(v))pendingScores=v.filter(p=>p&&+p.score>0).slice(-5)}catch(e){}
 const savePending=()=>{try{localStorage.setItem('gs-pending',JSON.stringify(pendingScores))}catch(e){}};
 let runId=0;
-function go(){newGame()}
+function go(fromCk){newGame(fromCk)}
 function saveOverName(){
   const n=cleanName($('overName').value);
   if(!n){$('overNameErr').textContent='Type a name using letters or numbers';return}
@@ -980,10 +994,10 @@ addEventListener('keydown',e=>{if(e.target&&e.target.tagName==='INPUT')return;co
   if(k==='e'&&!e.repeat){if(state==='play'||state==='paused')openPets('game');else if(state==='pets'){closePets();return}}
   if(k==='escape'&&state==='pets'){closePets();return}
   if((k==='p'||k==='escape')&&(state==='play'||state==='paused'))setState(state==='play'?'paused':'play');
-  if(k==='enter'&&!onBtn&&(state==='title'||state==='over')){unlockAudio();go()}});
+  if(k==='enter'&&!onBtn&&(state==='title'||state==='over')){unlockAudio();go(!!ckpt)}});
 addEventListener('keyup',e=>{keys[e.key.toLowerCase()]=0});
 const tap=(id,fn)=>$(id).addEventListener('click',e=>{e.preventDefault();unlockAudio();fn()});
-tap('startBtn',()=>go());tap('againBtn',()=>go());
+tap('startBtn',()=>go(false));tap('againBtn',()=>go(false));tap('contBtn',()=>go(true));tap('overCont',()=>go(true));
 tap('rankBtn',()=>openRank('title'));tap('overRankBtn',()=>openRank('over'));
 tap('nameOk',saveName);tap('nameBack',()=>{afterName=null;setState(nameFrom)});
 $('nameIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();saveName()}});
@@ -993,7 +1007,7 @@ tap('rankBack',()=>setState(rankFrom));tap('rankName',()=>askName(null,'rank'));
 tap('heroChip',()=>openHeroes('title'));tap('overHeroes',()=>openHeroes('over'));
 tap('heroBack',()=>setState(heroFrom==='over'?'over':heroFrom==='pause'?'paused':'title'));
 tap('switchBtn',()=>{if(state==='paused')openHeroes('pause')});
-tap('pickBtn',()=>{if(view>=unlocked())return;if(heroFrom==='pause'){if(view!==P.hero)switchHero(view);setState('play');return}prog.sel=view;saveProg();go()});
+tap('pickBtn',()=>{if(view>=unlocked())return;if(heroFrom==='pause'){if(view!==P.hero)switchHero(view);setState('play');return}prog.sel=view;saveProg();go(!!ckpt)});
 tap('pauseBtn',()=>{if(state==='play')setState('paused')});
 tap('resumeBtn',()=>setState('play'));
 // QUIT needs a second tap within 3 s (B8)
@@ -1194,6 +1208,7 @@ function waveCleared(){
   if(after>before){const h=HEROES[after-1];runUnlocks.push(h.name);SFX.unlock();banner('NEW HERO!',h.name+' unlocked',2400)}
   else{SFX.wave();banner('WAVE CLEAR','+'+bonus+' bonus'+(healed?' · +1 HP':''))}
   if(wave%5===0)cardsDue=true;
+  if(wave%10===0){ckpt={w:wave+1,score};saveCkpt();setTimeout(()=>{if(state==='play')callout('CHECKPOINT SAVED',true)},900)}
 }
 /* ---------- upgrade cards (after every boss wave; this run only) ---------- */
 const CARDS=[
