@@ -823,7 +823,7 @@ function saveLocalRank(){const ks=Object.keys(localRank).sort();while(ks.length>
 // Public website ranking (Supabase). Fill both values on the public copy; leave empty inside Claude.
 const ONLINE={url:'https://dlgrsgmmxjlanjuqxggl.supabase.co',key:'sb_publishable_13Vv6-CYN1A831XVq4FhUQ_zOp5UeED'};
 const online=!!(ONLINE.url&&ONLINE.key)&&!(window.claude&&typeof window.claude.use==='function');
-const onlineByMonth={};
+const onlineByMonth={};let onlineErr='';
 let CDB=null,UID=null,canPost=false,cloudRows=[],cloudState='loading',myCloud=null,wq=Promise.resolve();
 async function api(path,opts={}){
   const ac=new AbortController(),tm=setTimeout(()=>ac.abort(),10000);
@@ -833,7 +833,7 @@ async function api(path,opts={}){
 async function loadOnline(m){
   try{const rows=await api(`scores?select=player_id,name,score,wave,hero&month=eq.${m}&order=score.desc&limit=100`);
     onlineByMonth[m]=Array.isArray(rows)?rows:[];cloudState='ok'}
-  catch(e){if(!onlineByMonth[m])cloudState='error'}
+  catch(e){onlineErr=e&&e.name==='AbortError'?'timeout':String(e&&e.message||'network').replace(/[^a-z0-9 ]/gi,'');if(!onlineByMonth[m])cloudState='error'}
   refreshRank();
 }
 (async()=>{
@@ -911,7 +911,7 @@ function renderRank(){
   if(rankTab==='device')note='Best scores played on this device.';
   else if(cloudState==='off')note='The shared ranking works when you open the game link in Claude while signed in. Tap THIS DEVICE for scores played here.';
   else if(cloudState==='slow')note="Can't reach the shared ranking right now. Try again later.";
-  else if(cloudState==='error')note="The shared ranking couldn't load. Tap THIS DEVICE for scores played here.";
+  else if(cloudState==='error')note="The shared ranking couldn't load"+(online&&onlineErr?' ('+onlineErr+')':'')+". Tap THIS DEVICE for scores played here.";
   else if(online)note='Everyone who plays this game can get on this ranking. Your best score each month is added automatically.';
   else if(!canPost)note="You can see this ranking, but your account can't add scores to it. Your scores are saved under THIS DEVICE.";
   else note='Your best score each month is added automatically.';

@@ -13,6 +13,9 @@ create table if not exists public.scores (
 );
 
 -- Everyone can read the ranking. Nobody can write to the table directly.
+-- Let the website's key read the table (needed when new tables are not exposed automatically).
+grant select on public.scores to anon, authenticated;
+
 alter table public.scores enable row level security;
 drop policy if exists "anyone can read the ranking" on public.scores;
 create policy "anyone can read the ranking" on public.scores for select to anon, authenticated using (true);
