@@ -684,7 +684,7 @@ const ZT={
   walker:{hp:2,spd:20,sz:1,pts:10,r:5,charge:5},
   runner:{hp:1,spd:42,sz:1,pts:15,r:5,charge:5},
   brute:{hp:12,spd:13,sz:2,pts:60,r:10,charge:16},
-  boss:{hp:70,spd:11,sz:3,pts:400,r:15,charge:40},
+  boss:{hp:70,spd:15,sz:3,pts:400,r:15,charge:40},
   bloater:{hp:3,spd:16,sz:1,pts:25,r:6,charge:5},
   splitter:{hp:8,spd:14,sz:2,pts:40,r:9,charge:10}
 };
@@ -721,7 +721,7 @@ function newGame(fromCk){runId=Date.now();tType=0;const ck=fromCk&&ckpt?ckpt:nul
   newBg(0);ups={...UP0};
   P=makePlayer(prog.sel);
   zombies=[];bullets=[];parts=[];decals=[];pickups=[];popups=[];rings=[];runUnlocks=[];towers=[];scrap=0;towerTip=0;
-  pet=null;petHp={};petCd={};runPets=[];zaps=[];lastKO=-1; // pets start each run fully healed and rested
+  pet=null;petHp={};petCd={};runPets=[];zaps=[];eShots=[];slams=[];lastKO=-1; // pets start each run fully healed and rested
   score=0;wave=0;combo=1;comboT=0;kills=0;seen={};summonPet(petSave.sel,true);shake=0;hurtFlash=0;breakT=0;chain=0;freeze=0;whiteFlash=0;cardsDue=false;bannerQ=[];
   if(ck){score=ck.score;scrap=20;wave=ck.w-1}
   startWave(ck?ck.w:1);setState('play');updateHUD(true);
@@ -1065,6 +1065,41 @@ function buildTower(){
   const thp=TOWER_HP+10*ups.tower;scrap-=TOWER_COST;towers.push({x,y,hp:thp,max:thp,fire:.4,flash:0,isTower:1,lv:1,type:tType});tipOnce('towerup','Stand next to your tower and tap UPGRADE to level it up');
   burst(x,y-8,16,['#8a93a3','#c9f6ff','#5d6470'],50,.5,2);SFX.pick();popup(x,y-30,TTYPES[tType].n+' TOWER BUILT','#5ee6ff');updateHUD();
 }
+/* ---------- boss attacks ----------
+   fireball (from wave 5): 3 slow fireballs, 5 from wave 20, 1 damage each
+   slime (from wave 10): a green blob that slows the hero for 2.5 s, no damage
+   slam (from wave 15): a red circle fills for 1 s, then stuns the hero inside it for 1 s
+   Every attack glows first (fireball orange, slime green) so it can be dodged. */
+let eShots=[],slams=[];
+function hurtHero(){if(P.inv>0)return;P.hp--;P.inv=P.perk==='guard'?2.4:1.3;shake=6;hurtFlash=.35;SFX.hurt();burst(P.x,P.y-CY,10,['#ff4d6d','#c2304b'],50,.5)}
+function bossTick(dt){
+  for(const z of zombies){if(z.type!=='boss'||z.dead)continue;
+    const onScreen=z.x>8&&z.x<W-8&&z.y>36&&z.y<H;
+    if(z.bcd==null)z.bcd=2.5;
+    if(z.tele>0){z.tele-=dt;if(z.tele<=0)bossAttack(z);continue}
+    z.bcd-=dt;
+    if(z.bcd<=0&&onScreen){const opts=['fire'];if(wave>=10)opts.push('slime');if(wave>=15)opts.push('slam');
+      z.tAtk=opts[Math.random()*opts.length|0];z.tele=z.tAtk==='slam'?1:.7;z.bcd=Math.max(1.8,4-wave*.04);
+      if(z.tAtk==='slam')slams.push({x:z.x,y:z.y,r:50,t:1,max:1});
+      tipOnce('bossatk','Bosses glow before they attack. Orange shoots fire, green slows you, a red circle stuns you. Move away!')}
+  }
+  for(const sl of slams){sl.t-=dt;if(sl.t<=0&&!sl.done){sl.done=1;shake=Math.max(shake,5);rings.push({x:sl.x,y:sl.y,r:4,max:sl.r,life:.35,c:'255,80,60'});burst(sl.x,sl.y,16,['#8a6a4a','#c9a27a','#ff4d4d'],60,.5,2);SFX.pop();
+    if(Math.hypot((P.x-sl.x),(P.y-sl.y)/.6)<sl.r&&P.inv<=0){P.stunT=1;popup(P.x,P.y-28,'STUNNED!','#ffd23f')}}}
+  slams=slams.filter(sl=>sl.t>-.2);
+  for(const b of eShots){b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
+    if(b.k==='fire'&&Math.random()<.5)parts.push({x:b.x,y:b.y,vx:rnd(-8,8),vy:rnd(-8,8),life:.25,max:.25,c:Math.random()<.5?'#ffd23f':'#ff7a2f',sz:1});
+    if(Math.hypot(b.x-P.x,b.y-(P.y-CY))<6){b.life=0;
+      if(P.inv<=0){if(b.k==='fire'){hurtHero();popup(P.x,P.y-28,'BURNED!','#ff7a2f')}else{P.slowT=2.5;popup(P.x,P.y-28,'SLOWED!','#86e05a');burst(P.x,P.y-CY,8,['#86e05a','#4d8044'],30,.4)}}}
+    if(b.x<-10||b.x>W+10||b.y<-10||b.y>H+10)b.life=0}
+  eShots=eShots.filter(b=>b.life>0);
+  if(P.hp<=0){updateHUD();gameOver()}
+}
+function bossAttack(z){
+  if(z.tAtk==='slam')return; // the slam itself is handled by its circle
+  const ox=z.x,oy=z.y-CY*z.sz,a=Math.atan2((P.y-CY)-oy,P.x-ox),sp=Math.min(130,80+wave*.8);
+  if(z.tAtk==='fire'){const n=wave>=20?5:3;for(let i=0;i<n;i++){const aa=a+(i-(n-1)/2)*.22;eShots.push({k:'fire',x:ox,y:oy,vx:Math.cos(aa)*sp,vy:Math.sin(aa)*sp,life:5})}SFX.flame&&SFX.flame()}
+  else{eShots.push({k:'slime',x:ox,y:oy,vx:Math.cos(a)*sp*.9,vy:Math.sin(a)*sp*.9,life:5});SFX.hit()}
+}
 /* ---------- pets ---------- */
 const petMax=id=>Math.round(PETS[id].hp*FORM[petForm(id)].hp)+Math.floor(wave/5)*2;
 const petPow=()=>1+wave*.04;
@@ -1265,16 +1300,17 @@ function update(dt){
   let my=joy.dy+((keys.s||keys.arrowdown)?1:0)-((keys.w||keys.arrowup)?1:0);
   const ml=Math.hypot(mx,my);if(ml>1){mx/=ml;my/=ml}
   P.moving=ml>.1;
-  P.x=clamp(P.x+mx*P.speed*dt,6,W-6);P.y=clamp(P.y+my*P.speed*dt,Math.round(84/S)+18,H-3);
+  const psp=P.speed*(P.slowT>0?.5:1)*(P.stunT>0?0:1);P.moving=P.moving&&psp>0;
+  P.x=clamp(P.x+mx*psp*dt,6,W-6);P.y=clamp(P.y+my*psp*dt,Math.round(84/S)+18,H-3);
   if(P.moving)P.anim+=dt*9;
   if(Math.abs(mx)>.1)P.face=mx>0?1:-1;
-  P.inv-=dt;P.rapid-=dt;P.spread-=dt;P.fire-=dt;
+  P.inv-=dt;P.rapid-=dt;P.spread-=dt;P.fire-=dt;if(P.slowT>0)P.slowT-=dt;if(P.stunT>0)P.stunT-=dt;
   if(P.perk==='regen'&&P.hp<P.maxhp){P.regT+=dt;if(P.regT>=20){P.regT=0;P.hp++;popup(P.x,P.y-24,'+1 HP','#ff4d6d')}}
   if(comboT>0){comboT-=dt;if(comboT<=0)combo=1}
 
   const R=P.w.range||190;let tgt=null,bd=R*R;
   for(const z of zombies){const dx=z.x-P.x,dy=(z.y-CY*z.sz)-(P.y-CY),d=dx*dx+dy*dy;if(d<bd&&z.x>-4&&z.x<W+4&&z.y>0&&z.y<H+12){bd=d;tgt=z}}
-  if(tgt){P.face=tgt.x>=P.x?1:-1;if(P.fire<=0)fire(tgt)}
+  if(tgt){P.face=tgt.x>=P.x?1:-1;if(P.fire<=0&&!(P.stunT>0))fire(tgt)}
   P.clones.forEach((c,k)=>{c.life-=dt;c.fire-=dt;
     const side=k%2?1:-1,tx=clamp(P.x+side*18,6,W-6),ty=clamp(P.y+6+(k>>1)*10,20,H-3),dx=tx-c.x,dy=ty-c.y,d=Math.hypot(dx,dy);
     c.moving=d>1.5;if(c.moving){const m=Math.min(d,P.speed*1.25*dt);c.x+=dx/d*m;c.y+=dy/d*m;c.anim+=dt*9;c.face=dx>0?1:-1}
@@ -1283,6 +1319,7 @@ function update(dt){
     if(c.life<=0)burst(c.x,c.y-CY,12,['#c9a2ff','#ffffff'],40,.5)});
   P.clones=P.clones.filter(c=>c.life>0);
   petTick(dt);
+  bossTick(dt);if(state!=='play')return;
 
   for(const b of bullets){b.px=b.x;b.py=b.y;b.x+=b.vx*dt;b.y+=b.vy*dt;b.life-=dt;
     for(const z of zombies){if(z.dead||b.life<=0)continue;if(b.hit&&b.hit.includes(z))continue;
@@ -1313,7 +1350,7 @@ function update(dt){
     else if(tw&&!tw.isPet&&d<z.r+9){mv=0;if(z.atk<=0){z.atk=.9;tw.hp-=z.type==='boss'?6:z.sz>1?3:1;tw.flash=.1;burst(tw.x,tw.y-10,4,['#8a93a3','#5d6470'],35,.3);SFX.hit();
       tipOnce('tower','Zombies attack towers too! Towers get +4 HP after each wave')}}
     if(z.slowT>0){z.slowT-=dt;slow=Math.min(slow,.5)}
-    mv*=slow;
+    mv*=slow;if(z.tele>0&&z.tAtk==='slam')mv=0;
     z.x+=(dx/d+(-dy/d)*wob)*z.spd*mv*dt+z.kx*dt;z.y+=(dy/d+(dx/d)*wob)*z.spd*mv*dt+z.ky*dt;
     z.kx*=Math.pow(.002,dt);z.ky*=Math.pow(.002,dt);
     z.face=dx>=0?1:-1;z.anim+=dt*(z.spd/9);z.flash-=dt;
@@ -1459,6 +1496,17 @@ function render(){
     ctx.strokeStyle=b.c;ctx.globalAlpha=.5;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(b.px,b.py);ctx.lineTo(b.x,b.y);ctx.stroke();
     ctx.globalAlpha=1;ctx.fillStyle=b.c;ctx.fillRect(b.x-1|0,b.y-1|0,b.aoe?3:2,b.aoe?3:2);
   }
+  // boss attack warnings and shots
+  for(const sl of slams){if(sl.t<=0)continue;const f=1-sl.t/sl.max;ctx.globalAlpha=.18+.3*f;ctx.fillStyle='#ff3b3b';ctx.beginPath();ctx.ellipse(Math.round(sl.x),Math.round(sl.y),sl.r*f,sl.r*.6*f,0,0,6.283);ctx.fill();
+    ctx.globalAlpha=.8;ctx.strokeStyle='#ff4d4d';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(sl.x),Math.round(sl.y),sl.r,sl.r*.6,0,0,6.283);ctx.stroke();ctx.globalAlpha=1}
+  for(const z of zombies)if(z.type==='boss'&&z.tele>0&&z.tAtk!=='slam'){const c=z.tAtk==='fire'?'#ff9a2f':'#86e05a',oy=z.y-CY*z.sz;
+    ctx.globalAlpha=.5+.4*Math.sin(t*30);ctx.fillStyle=c;ctx.beginPath();ctx.arc(Math.round(z.x),Math.round(oy),6+3*(1-z.tele/.7),0,6.283);ctx.fill();ctx.globalAlpha=1;
+    ctx.fillStyle='#000';ctx.fillRect(Math.round(z.x)-1,Math.round(z.y-CY*z.sz*2-14),4,9);ctx.fillStyle=c;ctx.fillRect(Math.round(z.x)-1,Math.round(z.y-CY*z.sz*2-15),3,6);ctx.fillRect(Math.round(z.x)-1,Math.round(z.y-CY*z.sz*2-7),3,2)}
+  for(const b of eShots){if(b.k==='fire'){ctx.fillStyle='#ff5a1f';ctx.fillRect(Math.round(b.x)-3,Math.round(b.y)-3,6,6);ctx.fillStyle='#ffd23f';ctx.fillRect(Math.round(b.x)-1,Math.round(b.y)-1,3,3)}
+    else{ctx.fillStyle='#2f6b1f';ctx.fillRect(Math.round(b.x)-3,Math.round(b.y)-3,6,6);ctx.fillStyle='#86e05a';ctx.fillRect(Math.round(b.x)-2,Math.round(b.y)-2,4,4)}}
+  if(P&&(state==='play'||state==='paused')){
+    if(P.stunT>0)for(let k=0;k<3;k++){const a=t*6+k*2.09;ctx.fillStyle='#ffd23f';ctx.fillRect(Math.round(P.x+Math.cos(a)*7),Math.round(P.y-24+Math.sin(a)*2),2,2)}
+    if(P.slowT>0){ctx.fillStyle='#86e05a';for(let k=0;k<3;k++)ctx.fillRect(Math.round(P.x-5+k*5),Math.round(P.y-1+((t*4+k)%2|0)),2,2)}}
   if(zaps.length){ctx.lineWidth=1;for(const zp of zaps){ctx.globalAlpha=Math.min(1,zp.life*10);ctx.strokeStyle='#c9f6ff';ctx.beginPath();ctx.moveTo(zp.x1,zp.y1);
     ctx.lineTo((zp.x1+zp.x2)/2+rnd(-3,3),(zp.y1+zp.y2)/2+rnd(-3,3));ctx.lineTo(zp.x2,zp.y2);ctx.stroke()}ctx.globalAlpha=1}
   for(const p of parts){ctx.globalAlpha=Math.min(1,p.life/p.max*1.5);ctx.fillStyle=p.c;ctx.fillRect(p.x|0,p.y|0,p.sz,p.sz)}
