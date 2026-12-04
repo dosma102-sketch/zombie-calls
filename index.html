@@ -1102,6 +1102,9 @@ function petTick(dt){
     if(q<bd&&z.x>-4&&z.x<W+4&&z.y>0&&z.y<H+12&&(pt.a!=='melee'||Math.hypot(z.x-P.x,z.y-P.y)<90*F.range)){bd=q;tg=z}}
   let gx=P.x-P.face*14,gy=P.y+5;
   if(tg&&pt.a==='melee'){gx=tg.x-Math.sign(tg.x-pet.x||1)*(tg.r+4);gy=tg.y}
+  else{ // fetch: run to the nearest power-up or egg and collect it for the hero
+    let pk=null,pd=(130*F.range)**2;for(const p of pickups){if(p.life<=0)continue;const q=(p.x-pet.x)**2+(p.y+4-pet.y)**2;if(q<pd){pd=q;pk=p}}
+    if(pk){gx=pk.x;gy=pk.y+4}}
   const dx=gx-pet.x,dy=gy-pet.y,d=Math.hypot(dx,dy);pet.moving=d>2;
   if(pet.moving){const m=Math.min(d,Math.max(70,P.speed*1.2)*dt);pet.x+=dx/d*m;pet.y+=dy/d*m;pet.anim+=dt*9}
   pet.x=clamp(pet.x,6,W-6);pet.y=clamp(pet.y,Math.round(84/S)+12,H-3);
@@ -1335,9 +1338,9 @@ function update(dt){
   towers.forEach(T=>{if(T.hp<=0){burst(T.x,T.y-10,26,['#8a93a3','#5d6470','#c9f6ff'],70,.7,2);splat(T.x,T.y,10,'#3c424d');SFX.pop();popup(T.x,T.y-28,'TOWER LOST','#ff4d6d')}});
   towers=towers.filter(T=>T.hp>0);
   const pr=P.perk==='magnet'?40:12;
-  for(const p of pickups){p.life-=dt;const dx=P.x-p.x,dy=(P.y-8)-p.y,d=Math.hypot(dx,dy);
+  for(const p of pickups){p.life-=dt;const dx=P.x-p.x,dy=(P.y-8)-p.y,d=Math.hypot(dx,dy),byPet=!!pet&&d>=pr&&Math.hypot(pet.x-p.x,(pet.y-4)-p.y)<10;
     if(P.perk==='magnet'&&d<70){p.x+=dx/d*90*dt;p.y+=dy/d*90*dt}
-    if(d<pr){p.life=0;SFX.pick();tipOnce('pick','Power-ups last a few seconds. Grab them before they blink out');
+    if(d<pr||byPet){p.life=0;SFX.pick();if(byPet){popup(pet.x,pet.y-18,'PET GOT IT!','#86c46d');tipOnce('petpick','Your pet grabs power-ups and eggs for you too')}tipOnce('pick','Power-ups last a few seconds. Grab them before they blink out');
       if(p.t==='egg')gotEgg(p.x,p.y);
       else if(p.t==='heart'){P.hp=Math.min(P.maxhp,P.hp+1);popup(p.x,p.y-8,'+1 HP','#ff4d6d')}
       else if(p.t==='rapid'){P.rapid=9;popup(p.x,p.y-8,'RAPID!','#ffd23f')}
