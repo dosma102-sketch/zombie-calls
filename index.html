@@ -461,7 +461,7 @@ PETS.forEach((pt,i)=>{const pal={b:pt.c[0],B:pt.c[1],a:pt.c[2],w:'#ffffff',e:'#1
   SPR['pet'+i+'_3']=body.map(r=>bake([crest(r[0].length,'y',4),crest(r[0].length,'a',1).replace(/^a|a$/g,'.')].concat(r),{...pal,B:pt.c[2],y:'#ffd23f',e:'#ff3b5c'}))});
 const PIMGF=PETS.map((pt,i)=>[null,1,2,3].map(f=>f&&url(SPR['pet'+i+'_'+f][0])));
 const PIMG=PETS.map((pt,i)=>PIMGF[i][1]);
-const PET_CD=45; // knockout rest time, seconds of play
+const PET_CD=30; // knockout rest time, seconds of play
 let petSave={owned:[0],sel:0,boss1:0};
 try{const v=JSON.parse(localStorage.getItem('gs-pets')||'null');if(v&&Array.isArray(v.owned))Object.assign(petSave,v)}catch(e){}
 petSave.owned=[...new Set(petSave.owned.map(n=>n|0).filter(n=>n>=0&&n<PETS.length))];if(!petSave.owned.length)petSave.owned=[0];
