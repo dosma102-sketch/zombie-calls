@@ -36,6 +36,7 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 #score{font-size:16px;color:var(--ink);text-shadow:2px 2px 0 #000;font-variant-numeric:tabular-nums}
 #combo{font-size:9px;color:var(--gold);margin-top:5px;min-height:9px;text-shadow:1px 1px 0 #000}
 #waveTag{white-space:nowrap;font-size:9px;line-height:1.5;color:var(--dim);text-shadow:1px 1px 0 #000;text-align:right}
+#scrapTag{white-space:nowrap;font-size:9px;line-height:1.5;color:#5ee6ff;text-shadow:1px 1px 0 #000;text-align:right;margin-top:2px}
 #combo.frenzy{color:#ffd23f;font-size:11px;animation:pulse .5s steps(2) infinite}
 .btnrow{display:flex;gap:6px;pointer-events:auto}
 .sq{width:44px;height:44px;border:2px solid var(--dim);background:var(--panel);color:var(--ink);font-family:var(--pixel);font-size:10px;padding:0;cursor:pointer;touch-action:manipulation}
@@ -159,7 +160,7 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 
 <div id="hud">
   <div class="hud-l"><div id="hearts"></div><div id="buffs"></div></div>
-  <div class="hud-r"><div class="btnrow"><button class="sq" id="pauseBtn" aria-label="Pause">II</button></div><div id="waveTag">WAVE 1</div></div>
+  <div class="hud-r"><div class="btnrow"><button class="sq" id="pauseBtn" aria-label="Pause">II</button></div><div id="waveTag">WAVE 1</div><div id="scrapTag" aria-label="Scrap">SCRAP 0</div></div>
 </div>
 <div class="hud-c"><div id="score">0</div><div id="combo"></div></div>
 <button id="petBtn" aria-label="Pets: swap your pet"><span>PET<small id="petInfo">-</small></span></button>
@@ -1354,7 +1355,7 @@ function stepFx(dt){
 const hudC={};
 function hudSet(id,v,html){if(hudC[id]===v)return false;hudC[id]=v;if(html)$(id).innerHTML=v;else $(id).textContent=v;return true}
 function measureHud(){ // lowest HUD edge in game units: popups and the boss bar stay below it
-  let b=0;for(const id of ['hearts','buffs','waveTag','pauseBtn','combo','score']){const r=$(id).getBoundingClientRect();if(r.height)b=Math.max(b,r.bottom)}
+  let b=0;for(const id of ['hearts','buffs','waveTag','scrapTag','pauseBtn','combo','score']){const r=$(id).getBoundingClientRect();if(r.height)b=Math.max(b,r.bottom)}
   hudTop=Math.ceil((b+4)/S);
 }
 function updateHUD(force){
@@ -1375,6 +1376,7 @@ function updateHUD(force){
   if(nt){hudSet('towerLbl','UPGRADE');hudSet('towerCost',nt.lv>=TOWER_LV?'LV MAX':'LV'+(nt.lv+1)+' $'+upCost(nt))}
   {const ty=TTYPES[nt?nt.type||0:tType];if(hudSet('ttypeName',ty.n))$('ttypeBtn').style.borderColor=ty.g}
   if(!nt){hudSet('towerLbl','TOWER');hudSet('towerCost',towers.length>=TOWER_MAX?'MAX':Math.min(scrap,99)+'/'+TOWER_COST)}
+  hudSet('scrapTag','SCRAP '+scrap);
   const tr=nt?nt.lv<TOWER_LV&&scrap>=upCost(nt):scrap>=TOWER_COST&&towers.length<TOWER_MAX,tk=tr+':'+!!nt;
   if(hudC.tr!==tk){hudC.tr=tk;$('towerBtn').classList.toggle('ready',tr);$('towerBtn').classList.toggle('up',!!nt);$('towerBtn').setAttribute('aria-label',nt?'Upgrade this tower':'Build a tower')}
   let pi='NONE',pc='';
