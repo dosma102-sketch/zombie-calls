@@ -720,7 +720,7 @@ function ckLabels(){const on=!!ckpt;
 function newGame(fromCk){runId=Date.now();tType=0;const ck=fromCk&&ckpt?ckpt:null;
   newBg(0);ups={...UP0};
   P=makePlayer(prog.sel);
-  zombies=[];bullets=[];parts=[];decals=[];pickups=[];popups=[];rings=[];runUnlocks=[];towers=[];scrap=0;towerTip=0;
+  zombies=[];risers=[];bullets=[];parts=[];decals=[];pickups=[];popups=[];rings=[];runUnlocks=[];towers=[];scrap=0;towerTip=0;
   pet=null;petHp={};petCd={};runPets=[];zaps=[];eShots=[];slams=[];lastKO=-1; // pets start each run fully healed and rested
   score=0;wave=0;combo=1;comboT=0;kills=0;seen={};summonPet(petSave.sel,true);shake=0;hurtFlash=0;breakT=0;chain=0;freeze=0;whiteFlash=0;cardsDue=false;bannerQ=[];
   if(ck){score=ck.score;scrap=20;wave=ck.w-1}
@@ -747,8 +747,20 @@ function spawn(type){
   if(type==='boss'&&state==='play'){banner('BOSS!','A giant zombie has arrived',2200);[0,350,700].forEach(d=>setTimeout(()=>tone(520,.32,'sawtooth',.14,420),d));shake=Math.max(shake,5)}
   const t=ZT[type],side=Math.random()*4|0,m=8*t.sz;let x,y;
   if(side===0){x=rnd(0,W);y=-2}else if(side===1){x=W+m;y=rnd(20,H)}else if(side===2){x=rnd(0,W);y=H+m*2}else{x=-m;y=rnd(20,H)}
-  return mkZ(type,x,y);
+  // from wave 3 some zombies climb out of the ground instead (1.3 s warning, never right next to the hero)
+  if(state==='play'&&type!=='boss'&&wave>=3&&Math.random()<Math.min(.35,.15+wave*.01)){
+    for(let k=0;k<12;k++){const gx=rnd(20,W-20),gy=rnd(hudTop+40,H-16);if(Math.hypot(gx-P.x,gy-P.y)>85){risers.push({type,x:gx,y:gy,t:1.3,max:1.3});
+      tipOnce('grave','Watch the ground! Zombies can climb out of graves where the dirt shakes');return null}}}
+  return shieldUp(mkZ(type,x,y));
 }
+let risers=[];
+// shielded zombies (from wave 6): the shield takes all damage until it breaks, then the zombie can be hurt
+function shieldUp(z){if(state==='play'&&wave>=6&&(z.type==='walker'||z.type==='brute')&&Math.random()<Math.min(.25,.1+wave*.005)){
+    z.sh=z.shMax=Math.round((z.type==='brute'?8:4)+wave*.3);tipOnce('shield','Blue shields block your shots. Break the shield first, then the zombie goes down')}return z}
+function riseTick(dt){for(const r of risers){r.t-=dt;
+    if(Math.random()<dt*14)parts.push({x:r.x+rnd(-6,6),y:r.y-1,vx:rnd(-20,20),vy:rnd(-40,-15),life:.35,max:.35,c:Math.random()<.5?'#5a4632':'#3a2c1e',sz:1});
+    if(r.t<=0){const z=shieldUp(mkZ(r.type,r.x,r.y));z.kx=z.ky=0;burst(r.x,r.y-4,14,['#5a4632','#3a2c1e','#86c46d'],50,.5);splat(r.x,r.y,8,'#2e2418');SFX.hit()}}
+  risers=risers.filter(r=>r.t>0)}
 function mkZ(type,x,y){
   const t=ZT[type],wv=state==='play'?wave:0; // menu demo uses wave 0 speed (B6)
   const sp=t.spd*Math.min(1.6,1+wv*.035)*rnd(.85,1.15);
@@ -1038,7 +1050,10 @@ const PART_MAX=300,POP_MAX=25;
 function burst(x,y,n,cols,spd=40,life=.5,size=1){n=Math.min(n,PART_MAX-parts.length);for(let i=0;i<n;i++){const a=Math.random()*6.283,s=rnd(.3,1)*spd;parts.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s-10,life:rnd(.5,1)*life,max:life,c:cols[i%cols.length],sz:size})}}
 function splat(x,y,n,c){for(let i=0;i<n;i++)decals.push({x:x+rnd(-6,6),y:y+rnd(-3,3),c,s:Math.random()<.3?2:1,life:18});if(decals.length>300)decals.splice(0,decals.length-300)}
 function popup(x,y,t,c='#f3ead2'){if(popups.length>=POP_MAX)popups.shift();popups.push({x,y,t,c,life:.9})}
-function hurtZ(z,d,kx,ky){if(z.dead)return;z.hp-=d;z.flash=.08;z.kx+=kx;z.ky+=ky;if(z.hp<=0){z.dead=1;kill(z)}}
+function hurtZ(z,d,kx,ky){if(z.dead)return;
+  if(z.sh>0){z.sh-=d;z.flash=.08;z.kx+=kx*.3;z.ky+=ky*.3;
+    if(z.sh<=0){z.sh=0;burst(z.x,z.y-CY*z.sz,12,['#7fd4ff','#dff4ff','#3a7ab0'],55,.45);popup(z.x,z.y-22*z.sz,'SHIELD BROKEN!','#7fd4ff');SFX.pop()}else if(Math.random()<.3)burst(z.x+z.face*6,z.y-CY*z.sz,2,['#dff4ff'],30,.2);return}
+  z.hp-=d;z.flash=.08;z.kx+=kx;z.ky+=ky;if(z.hp<=0){z.dead=1;kill(z)}}
 function explode(x,y,r,d,green){
   rings.push({x,y,r:2,max:r,life:.3,c:green?'170,230,80':'255,170,60'});burst(x,y,14,green?['#d8f06a','#a7b85a','#fff3a0']:['#ffd23f','#ff7a2f','#fff3a0'],70,.4,2);SFX.pop();
   for(const z of zombies){const dx=z.x-x,dy=(z.y-CY*z.sz)-y,dd=Math.hypot(dx,dy)||1;if(dd<r+z.r)hurtZ(z,d,dx/dd*80/z.sz,dy/dd*80/z.sz)}
@@ -1388,8 +1403,9 @@ function update(dt){
 
   stepFx(dt);
 
-  if(queue.length){spawnT-=dt;if(spawnT<=0&&zombies.length<zCap()){spawn(queue.shift());spawnT=spawnI*rnd(.6,1.3)}}
-  else if(!zombies.length){
+  riseTick(dt);
+  if(queue.length){spawnT-=dt;if(spawnT<=0&&zombies.length+risers.length<zCap()){spawn(queue.shift());spawnT=spawnI*rnd(.6,1.3)}}
+  else if(!zombies.length&&!risers.length){
     if(breakT<=0){breakT=2.6;waveCleared()}
     breakT-=dt;
     if(cardsDue&&breakT<1.9){openCards();return}
@@ -1417,7 +1433,7 @@ function measureHud(){ // lowest HUD edge in game units: popups and the boss bar
 function updateHUD(force){
   if(!P)return;
   if(force)for(const k in hudC)delete hudC[k];
-  const left=queue.length+zombies.length;
+  const left=queue.length+zombies.length+risers.length;
   let cl=0;for(const c of P.clones)cl=Math.max(cl,c.life);cl=Math.ceil(cl);
   let h='';if(hudC.hp!==P.hp+'/'+P.maxhp){hudC.hp=P.hp+'/'+P.maxhp;for(let i=0;i<P.maxhp;i++)h+=`<img alt="" src="${i<P.hp?HEART_URL:HEART_EMPTY}">`;$('hearts').innerHTML=h}
   hudSet('score',String(score));
@@ -1461,6 +1477,12 @@ function render(){
     ctx.drawImage(ic.r,Math.round(p.x-ic.w/2),y-Math.round(ic.h/2));
   }
   if(P){
+    for(const r of risers){const f=1-r.t/r.max,sp=SPR[r.type][0],sz=ZT[r.type].sz,h=sp.h*sz,sh=(t*40|0)%2?1:0;
+      ctx.fillStyle='#2e2418';ctx.beginPath();ctx.ellipse(Math.round(r.x)+sh,Math.round(r.y),7*sz,3*sz,0,0,6.283);ctx.fill();
+      ctx.fillStyle='#5a4632';ctx.fillRect(Math.round(r.x-3)+sh,Math.round(r.y-1),2,1);ctx.fillRect(Math.round(r.x+2)-sh,Math.round(r.y),2,1);
+      if(f>.35){const rise=Math.min(1,(f-.35)/.65);ctx.save();ctx.beginPath();ctx.rect(Math.round(r.x-sp.w*sz),Math.round(r.y-h-2),sp.w*sz*2,h+2);ctx.clip();
+        drawSprite(r.type,r.x,r.y+Math.round(h*(1-rise)),1,(t*6|0)%2,sz,false);ctx.restore()}
+      if(f<.6&&(t*6|0)%2){ctx.fillStyle='#000';ctx.fillRect(Math.round(r.x)-1,Math.round(r.y-15),4,9);ctx.fillStyle='#ff4d4d';ctx.fillRect(Math.round(r.x)-1,Math.round(r.y-16),3,6);ctx.fillRect(Math.round(r.x)-1,Math.round(r.y-8),3,2)}}
     const ents=zombies.slice();ents.push(P,...(P.clones||[]),...towers);
     if(pet&&/^(play|paused|cards|pets|over)$/.test(state)){ents.push(pet);const pt=PETS[pet.id];
       if(pt.k==='aura'||pt.k==='taunt'){ctx.strokeStyle=pt.k==='aura'?'rgba(150,200,255,.25)':'rgba(245,184,61,.2)';ctx.lineWidth=1;ctx.beginPath();const pr=pt.r*FORM[petForm(pet.id)].range;ctx.ellipse(Math.round(pet.x),Math.round(pet.y),pr,pr*.6,0,0,6.283);ctx.stroke()}}ents.sort((a,b)=>a.y-b.y);
@@ -1481,7 +1503,10 @@ function render(){
       else if(e.life!==undefined){if(e.life<3&&(t*8|0)%2)continue;ctx.globalAlpha=.75;drawSprite('player',e.x,e.y,e.face,e.moving&&(e.anim|0)%2?1:0,1,false);
         ctx.globalAlpha=1;
         ctx.fillStyle='#c9a2ff';ctx.fillRect(Math.round(e.x)-1,Math.round(e.y)-22,3,2)}
-      else drawSprite(e.type,e.x,e.y,e.face,(e.anim|0)%2,e.sz,e.flash>0);
+      else{drawSprite(e.type,e.x,e.y,e.face,(e.anim|0)%2,e.sz,e.flash>0);
+        if(e.sh>0){const sx=Math.round(e.x+e.face*6*e.sz),sy=Math.round(e.y-CY*e.sz),hh=8*e.sz,ww=3*e.sz;ctx.fillStyle='#0e0b14';ctx.fillRect(sx-ww/2-1,sy-hh/2-1,ww+2,hh+2);
+          ctx.fillStyle=e.flash>0?'#ffffff':'#3a7ab0';ctx.fillRect(sx-ww/2,sy-hh/2,ww,hh);ctx.fillStyle='#7fd4ff';ctx.fillRect(sx-ww/2,sy-hh/2,ww,Math.max(1,e.sz));ctx.fillRect(sx-ww/2,sy-1,ww,1);
+          const bw=10*e.sz,f=e.sh/e.shMax;ctx.fillStyle='#0e0b14';ctx.fillRect(Math.round(e.x-bw/2)-1,Math.round(e.y-SPR[e.type][0].h*e.sz-5),bw+2,3);ctx.fillStyle='#7fd4ff';ctx.fillRect(Math.round(e.x-bw/2),Math.round(e.y-SPR[e.type][0].h*e.sz-4),Math.max(1,Math.round(bw*f)),1)}}
     }
     if(!(P.inv>0&&state==='play'&&(t*14|0)%2)){
       const fr=P.moving&&(P.anim|0)%2?1:0,g=SPR.glow[fr],gi=P.face>0?g.r:g.l,gx=Math.round(P.x-g.w/2),gy=Math.round(P.y-g.h+1);
