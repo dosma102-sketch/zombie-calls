@@ -97,6 +97,7 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 #towerBtn{position:fixed;right:calc(max(16px,env(safe-area-inset-right,0px)) + 14px);bottom:calc(env(safe-area-inset-bottom,0px) + 120px);
   width:64px;height:64px;border:3px solid #3a4148;background:var(--panel);color:var(--dim);font-family:var(--pixel);font-size:9px;padding:0;touch-action:manipulation;cursor:pointer}
 #towerBtn.ready{border-color:#5ee6ff;color:#fff}
+#towerBtn.up{border-color:#ffd23f;color:#fff}#towerBtn.up.ready{background:#2b2410}
 #towerBtn small{display:block;font-size:8px;margin-top:6px;font-variant-numeric:tabular-nums}
 #towerBtn:focus-visible,#petBtn:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #petBtn{position:fixed;right:calc(max(16px,env(safe-area-inset-right,0px)) + 4px);bottom:calc(env(safe-area-inset-bottom,0px) + 196px);
@@ -159,7 +160,7 @@ body{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px
 </div>
 <div class="hud-c"><div id="score">0</div><div id="combo"></div></div>
 <button id="petBtn" aria-label="Pets: swap your pet"><span>PET<small id="petInfo">-</small></span></button>
-<button id="towerBtn" aria-label="Build a tower"><span>TOWER<small id="towerCost">0/15</small></span></button>
+<button id="towerBtn" aria-label="Build a tower"><span><span id="towerLbl">TOWER</span><small id="towerCost">0/15</small></span></button>
 <button id="bomb" aria-label="Boom: clear nearby zombies"><div class="fill" id="bombFill"></div><span>BOOM<small id="bombPct">0%</small></span></button>
 <div id="banner"><b id="bannerT">WAVE 1</b><small id="bannerS"></small></div>
 <div id="tip" role="status"></div>
@@ -313,7 +314,11 @@ const TOMB2=bake(['..gggggg..','.gggggggG.','.gggggggG.','.gllllggG.','.ggggggmG
 const TOWER=bake(['s.ss.sss.ss.s','sssssssssssss','sSSSSSSSSSSSs','.sssssssssss.','..sssssssss..','..sssgggsss..','..ssgGGGgss..','..ssgGGGgss..','..sssgggsss..','..sssssssss..','..sSsssssSs..','..sssssssss..','..ssssSssss..','..sssssssss..','.sSsssssssSs.','.sssssssssss.','.ssssDDDssss.','.sssDDDDDsss.','.sssDDDDDsss.','SSSSSSSSSSSSS'],
   {s:'#8a93a3',S:'#5d6470',g:'#2bb3d9',G:'#c9f6ff',D:'#3a2a1e'});
 SPR.tower=[TOWER,TOWER];
-const TOWER_COST=15,TOWER_MAX=3,TOWER_HP=20;
+const TOWER_COST=15,TOWER_MAX=3,TOWER_HP=20,TOWER_LV=5,TOWER_NEAR=26;
+// tower level stats: each level adds damage, range, fire rate and 12 HP (upgrading also repairs it fully)
+const upCost=T=>10+10*T.lv;
+const tStat=T=>({dmg:1.5*(1+.35*(T.lv-1)),range:130+15*(T.lv-1),rate:.45*(1-.08*(T.lv-1))});
+function nearTower(){if(!P)return null;let b=null,bd=TOWER_NEAR;for(const T of towers){const d=Math.hypot(T.x-P.x,T.y-P.y);if(d<bd){bd=d;b=T}}return b}
 const BONES=bake(['w...w','.www.','w...w'],{w:'#cfc6b0'},null);
 const SHROOM=bake(['.rr.','rwrr','.ss.'],{r:'#c14a4a',w:'#f3ead2',s:'#d8cfb8'},null);
 const url=c=>{const b=document.createElement('canvas');b.width=c.w*4;b.height=c.h*4;const x=b.getContext('2d');x.imageSmoothingEnabled=false;x.drawImage(c.r,0,0,b.width,b.height);return b.toDataURL()};
@@ -989,12 +994,20 @@ function explode(x,y,r,d,green){
   rings.push({x,y,r:2,max:r,life:.3,c:green?'170,230,80':'255,170,60'});burst(x,y,14,green?['#d8f06a','#a7b85a','#fff3a0']:['#ffd23f','#ff7a2f','#fff3a0'],70,.4,2);SFX.pop();
   for(const z of zombies){const dx=z.x-x,dy=(z.y-CY*z.sz)-y,dd=Math.hypot(dx,dy)||1;if(dd<r+z.r)hurtZ(z,d,dx/dd*80/z.sz,dy/dd*80/z.sz)}
 }
+function upgradeTower(T){
+  if(T.lv>=TOWER_LV){popup(T.x,T.y-34,'TOWER IS MAX LEVEL','#9aa59a');return}
+  const c=upCost(T);if(scrap<c){popup(P.x,P.y-26,'NEED '+c+' SCRAP','#9aa59a');return}
+  scrap-=c;T.lv++;T.max+=12;T.hp=T.max;
+  burst(T.x,T.y-14,22,['#ffd23f','#fff3a0','#c9f6ff'],60,.6,2);rings.push({x:T.x,y:T.y-12,r:2,max:tStat(T).range*.25,life:.35,c:'255,210,63'});
+  SFX.unlock();popup(T.x,T.y-34,'TOWER LV '+T.lv+(T.lv>=TOWER_LV?' MAX':''),'#ffd23f');updateHUD();
+}
 function buildTower(){
+  const nt=nearTower();if(nt){upgradeTower(nt);return}
   if(scrap<TOWER_COST){popup(P.x,P.y-26,'NEED '+TOWER_COST+' SCRAP','#9aa59a');return}
-  if(towers.length>=TOWER_MAX){popup(P.x,P.y-26,'MAX '+TOWER_MAX+' TOWERS','#9aa59a');return}
+  if(towers.length>=TOWER_MAX){popup(P.x,P.y-26,'MAX '+TOWER_MAX+' TOWERS','#9aa59a');showTip('Stand next to a tower and tap UPGRADE to make it stronger');return}
   const x=clamp(P.x,10,W-10),y=clamp(P.y+2,Math.round(84/S)+26,H-3);
   if(towers.some(T=>Math.hypot(T.x-x,T.y-y)<18)){popup(P.x,P.y-26,'TOO CLOSE','#9aa59a');return}
-  const thp=TOWER_HP+10*ups.tower;scrap-=TOWER_COST;towers.push({x,y,hp:thp,max:thp,fire:.4,flash:0,isTower:1});
+  const thp=TOWER_HP+10*ups.tower;scrap-=TOWER_COST;towers.push({x,y,hp:thp,max:thp,fire:.4,flash:0,isTower:1,lv:1});tipOnce('towerup','Stand next to your tower and tap UPGRADE to level it up');
   burst(x,y-8,16,['#8a93a3','#c9f6ff','#5d6470'],50,.5,2);SFX.pick();popup(x,y-30,'TOWER BUILT','#5ee6ff');updateHUD();
 }
 /* ---------- pets ---------- */
@@ -1246,9 +1259,9 @@ function update(dt){
   for(const T of towers){
     for(const z of zombies){const dx=z.x-T.x,dy=z.y-T.y,d=Math.hypot(dx,dy)||1,m=z.r+7;if(d<m){z.x=T.x+dx/d*m;z.y=T.y+dy/d*m}}
     T.fire-=dt;T.flash-=dt;
-    let tg=null,bd=130*130;for(const z of zombies){const zx=z.x-T.x,zy=(z.y-CY*z.sz)-(T.y-15),q=zx*zx+zy*zy;if(q<bd&&z.x>-4&&z.x<W+4&&z.y>0&&z.y<H+12){bd=q;tg=z}}
-    if(tg&&T.fire<=0){T.fire=.45;const ox=T.x,oy=T.y-15,a=Math.atan2((tg.y-CY*tg.sz)-oy,tg.x-ox);
-      bullets.push({x:ox,y:oy,px:ox,py:oy,vx:Math.cos(a)*320,vy:Math.sin(a)*320,life:.6,max:.6,dmg:1.5*P.pw,pierce:0,aoe:0,c:'#9ff0ff',fl:0,hit:null});
+    const ts=tStat(T);let tg=null,bd=ts.range*ts.range;for(const z of zombies){const zx=z.x-T.x,zy=(z.y-CY*z.sz)-(T.y-15),q=zx*zx+zy*zy;if(q<bd&&z.x>-4&&z.x<W+4&&z.y>0&&z.y<H+12){bd=q;tg=z}}
+    if(tg&&T.fire<=0){T.fire=ts.rate;const ox=T.x,oy=T.y-15,a=Math.atan2((tg.y-CY*tg.sz)-oy,tg.x-ox);
+      bullets.push({x:ox,y:oy,px:ox,py:oy,vx:Math.cos(a)*320,vy:Math.sin(a)*320,life:.6+.05*(T.lv-1),max:.6+.05*(T.lv-1),dmg:ts.dmg*P.pw,pierce:T.lv>=TOWER_LV?1:0,aoe:0,c:T.lv>=3?'#ffe28a':'#9ff0ff',fl:0,hit:null});
       parts.push({x:ox,y:oy,vx:0,vy:0,life:.06,max:.06,c:'#c9f6ff',sz:3});SFX.tower()}
   }
   towers.forEach(T=>{if(T.hp<=0){burst(T.x,T.y-10,26,['#8a93a3','#5d6470','#c9f6ff'],70,.7,2);splat(T.x,T.y,10,'#3c424d');SFX.pop();popup(T.x,T.y-28,'TOWER LOST','#ff4d6d')}});
@@ -1307,8 +1320,11 @@ function updateHUD(force){
   const bf=hudSet('buffs',b,1);
   const ch=P.charge|0;
   if(hudSet('bombPct',P.charge>=100?'READY':ch+'%')){$('bombFill').style.height=Math.min(100,P.charge)+'%';$('bomb').classList.toggle('ready',P.charge>=100)}
-  hudSet('towerCost',towers.length>=TOWER_MAX?'MAX':Math.min(scrap,99)+'/'+TOWER_COST);
-  const tr=scrap>=TOWER_COST&&towers.length<TOWER_MAX;if(hudC.tr!==tr){hudC.tr=tr;$('towerBtn').classList.toggle('ready',tr)}
+  const nt=nearTower();
+  if(nt){hudSet('towerLbl','UPGRADE');hudSet('towerCost',nt.lv>=TOWER_LV?'LV MAX':'LV'+(nt.lv+1)+' $'+upCost(nt))}
+  else{hudSet('towerLbl','TOWER');hudSet('towerCost',towers.length>=TOWER_MAX?'MAX':Math.min(scrap,99)+'/'+TOWER_COST)}
+  const tr=nt?nt.lv<TOWER_LV&&scrap>=upCost(nt):scrap>=TOWER_COST&&towers.length<TOWER_MAX,tk=tr+':'+!!nt;
+  if(hudC.tr!==tk){hudC.tr=tk;$('towerBtn').classList.toggle('ready',tr);$('towerBtn').classList.toggle('up',!!nt);$('towerBtn').setAttribute('aria-label',nt?'Upgrade this tower':'Build a tower')}
   let pi='NONE',pc='';
   if(pet){pi=PETS[pet.id].n.toUpperCase()+'<br>HP '+Math.max(1,Math.round(pet.hp/pet.max*100))+'%';pc='on'}
   else{let m=1e9,id=-1;for(const k in petCd)if(petCd[k]>0&&petCd[k]<m){m=petCd[k];id=+k}if(id>=0){pi=PETS[id].n.toUpperCase()+'<br>BACK IN '+Math.ceil(m)+'S';pc='ko'}}
@@ -1347,7 +1363,9 @@ function render(){
           ctx.fillStyle=f>.5?'#86c46d':f>.25?'#f5b83d':'#ff4d6d';ctx.fillRect(Math.round(e.x-bw/2),Math.round(e.y-12),Math.max(1,Math.round(bw*f)),1)}}
       else if(e.isTower){const T=e;drawSprite('tower',T.x,T.y,1,0,1,T.flash>0);
         const bw=16,f=T.hp/T.max;ctx.fillStyle='#0e0b14';ctx.fillRect(Math.round(T.x-bw/2)-1,Math.round(T.y-26),bw+2,4);
-        ctx.fillStyle=f>.5?'#86c46d':f>.25?'#f5b83d':'#ff4d6d';ctx.fillRect(Math.round(T.x-bw/2),Math.round(T.y-25),Math.max(1,Math.round(bw*f)),2)}
+        ctx.fillStyle=f>.5?'#86c46d':f>.25?'#f5b83d':'#ff4d6d';ctx.fillRect(Math.round(T.x-bw/2),Math.round(T.y-25),Math.max(1,Math.round(bw*f)),2);
+        if(T.lv>1){ctx.fillStyle='#ffd23f';for(let k=0;k<T.lv-1;k++)ctx.fillRect(Math.round(T.x-(T.lv-1)*2+k*4),Math.round(T.y-30),3,3)}
+        if(state==='play'&&P&&nearTower()===T){ctx.strokeStyle='rgba(255,210,63,.5)';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(Math.round(T.x),Math.round(T.y),10,4,0,0,6.283);ctx.stroke()}}
       else if(e.life!==undefined){if(e.life<3&&(t*8|0)%2)continue;ctx.globalAlpha=.75;drawSprite('player',e.x,e.y,e.face,e.moving&&(e.anim|0)%2?1:0,1,false);
         ctx.globalAlpha=1;
         ctx.fillStyle='#c9a2ff';ctx.fillRect(Math.round(e.x)-1,Math.round(e.y)-22,3,2)}
